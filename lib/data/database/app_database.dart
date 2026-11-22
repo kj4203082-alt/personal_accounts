@@ -9,14 +9,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
       : super(executor ?? driftDatabase(name: 'accounts'));
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   @override
   MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(ledgerEntries, ledgerEntries.commission);
+          }
+        },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
-  /// Balance of one person per currency (smallest unit).
   Future<Map<Currency, int>> balancesOf(int personId) async {
     final rows = await (select(ledgerEntries)
           ..where((t) => t.personId.equals(personId)))
@@ -25,11 +29,10 @@ class AppDatabase extends _$AppDatabase {
           type: r.type,
           currency: r.currency,
           amount: r.amount,
+          commission: r.commission,
           voided: r.voided,
         )));
   }
-  /// Next document number of a section; starts at 1001.
-  /// Use only inside a transaction together with saving the row (step 4).
   Future<int> nextDocNo(Section section) async {
     final maxDoc = ledgerEntries.docNo.max();
     final row = await (selectOnly(ledgerEntries)

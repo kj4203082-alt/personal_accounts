@@ -16,6 +16,68 @@ void main() {
     final b = await repo.getOrCreatePerson(Section.hawala, '  Ahmad   Khan ');
     expect(a, b);
   });
+  test('commission is saved and charged to the person', () async {
+    final id = await repo.getOrCreatePerson(Section.hawala, 'Ahmad');
+    final e = await repo.addEntry(
+      personId: id,
+      section: Section.hawala,
+      type: TxType.receive,
+      currency: Currency.afn,
+      amount: 10000,
+      commission: 150,
+    );
+    expect(e.commission, 150);
+    final list = await repo.personSummaries(Section.hawala);
+    expect(list.single.balances[Currency.afn], 9850);
+  });
+  test('khoraka rejects commission, negative commission is rejected', () async {
+    final h = await repo.getOrCreatePerson(Section.hawala, 'A');
+    final k = await repo.getOrCreatePerson(Section.khoraka, 'B');
+    expect(
+      repo.addEntry(
+        personId: k,
+        section: Section.khoraka,
+        type: TxType.give,
+        currency: Currency.afn,
+        amount: 100,
+        commission: 10,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      repo.addEntry(
+        personId: h,
+        section: Section.hawala,
+        type: TxType.give,
+        currency: Currency.afn,
+        amount: 100,
+        commission: -1,
+      ),
+      throwsArgumentError,
+    );
+  });
+  test('hawala and khoraka balances are never mixed', () async {
+    final h = await repo.getOrCreatePerson(Section.hawala, 'Ahmad');
+    final k = await repo.getOrCreatePerson(Section.khoraka, 'Ahmad');
+    await repo.addEntry(
+      personId: h,
+      section: Section.hawala,
+      type: TxType.receive,
+      currency: Currency.afn,
+      amount: 5000,
+    );
+    await repo.addEntry(
+      personId: k,
+      section: Section.khoraka,
+      type: TxType.give,
+      currency: Currency.afn,
+      amount: 1250,
+    );
+    final hawala = await repo.personSummaries(Section.hawala);
+    final khoraka = await repo.personSummaries(Section.khoraka);
+    expect(hawala.single.balances[Currency.afn], 5000);
+    expect(khoraka.single.balances[Currency.afn], -1250);
+  });
   test('same name in another section is another person', () async {
     final a = await repo.getOrCreatePerson(Section.hawala, 'Ahmad');
     final b = await repo.getOrCreatePerson(Section.khoraka, 'Ahmad');

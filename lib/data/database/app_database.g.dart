@@ -426,6 +426,19 @@ class $LedgerEntriesTable extends LedgerEntries
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _commissionMeta = const VerificationMeta(
+    'commission',
+  );
+  @override
+  late final GeneratedColumn<int> commission = GeneratedColumn<int>(
+    'commission',
+    aliasedName,
+    false,
+    check: () => ComparableExpr(commission).isBiggerOrEqualValue(0),
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _descriptionMeta = const VerificationMeta(
     'description',
   );
@@ -513,6 +526,7 @@ class $LedgerEntriesTable extends LedgerEntries
     type,
     currency,
     amount,
+    commission,
     description,
     docNo,
     occurredAt,
@@ -551,6 +565,12 @@ class $LedgerEntriesTable extends LedgerEntries
       );
     } else if (isInserting) {
       context.missing(_amountMeta);
+    }
+    if (data.containsKey('commission')) {
+      context.handle(
+        _commissionMeta,
+        commission.isAcceptableOrUnknown(data['commission']!, _commissionMeta),
+      );
     }
     if (data.containsKey('description')) {
       context.handle(
@@ -644,6 +664,10 @@ class $LedgerEntriesTable extends LedgerEntries
         DriftSqlType.int,
         data['${effectivePrefix}amount'],
       )!,
+      commission: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}commission'],
+      )!,
       description: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}description'],
@@ -694,13 +718,13 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
   final Section section;
   final TxType type;
   final Currency currency;
-
-  /// مبلغ به کوچک‌ترین واحد (همیشه مثبت).
   final int amount;
+
+  /// Commission in the same currency and unit (hawala only).
+  /// It is always charged to the person, so it lowers the balance.
+  final int commission;
   final String description;
   final int docNo;
-
-  /// تاریخ و ساعت ثبت. تاریخ شمسی و میلادی از همین محاسبه می‌شوند.
   final DateTime occurredAt;
   final bool voided;
   final DateTime? voidedAt;
@@ -713,6 +737,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     required this.type,
     required this.currency,
     required this.amount,
+    required this.commission,
     required this.description,
     required this.docNo,
     required this.occurredAt,
@@ -742,6 +767,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       );
     }
     map['amount'] = Variable<int>(amount);
+    map['commission'] = Variable<int>(commission);
     map['description'] = Variable<String>(description);
     map['doc_no'] = Variable<int>(docNo);
     map['occurred_at'] = Variable<DateTime>(occurredAt);
@@ -764,6 +790,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       type: Value(type),
       currency: Value(currency),
       amount: Value(amount),
+      commission: Value(commission),
       description: Value(description),
       docNo: Value(docNo),
       occurredAt: Value(occurredAt),
@@ -796,6 +823,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
         serializer.fromJson<String>(json['currency']),
       ),
       amount: serializer.fromJson<int>(json['amount']),
+      commission: serializer.fromJson<int>(json['commission']),
       description: serializer.fromJson<String>(json['description']),
       docNo: serializer.fromJson<int>(json['docNo']),
       occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
@@ -821,6 +849,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
         $LedgerEntriesTable.$convertercurrency.toJson(currency),
       ),
       'amount': serializer.toJson<int>(amount),
+      'commission': serializer.toJson<int>(commission),
       'description': serializer.toJson<String>(description),
       'docNo': serializer.toJson<int>(docNo),
       'occurredAt': serializer.toJson<DateTime>(occurredAt),
@@ -838,6 +867,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     TxType? type,
     Currency? currency,
     int? amount,
+    int? commission,
     String? description,
     int? docNo,
     DateTime? occurredAt,
@@ -852,6 +882,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     type: type ?? this.type,
     currency: currency ?? this.currency,
     amount: amount ?? this.amount,
+    commission: commission ?? this.commission,
     description: description ?? this.description,
     docNo: docNo ?? this.docNo,
     occurredAt: occurredAt ?? this.occurredAt,
@@ -868,6 +899,9 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       type: data.type.present ? data.type.value : this.type,
       currency: data.currency.present ? data.currency.value : this.currency,
       amount: data.amount.present ? data.amount.value : this.amount,
+      commission: data.commission.present
+          ? data.commission.value
+          : this.commission,
       description: data.description.present
           ? data.description.value
           : this.description,
@@ -893,6 +927,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
           ..write('type: $type, ')
           ..write('currency: $currency, ')
           ..write('amount: $amount, ')
+          ..write('commission: $commission, ')
           ..write('description: $description, ')
           ..write('docNo: $docNo, ')
           ..write('occurredAt: $occurredAt, ')
@@ -912,6 +947,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     type,
     currency,
     amount,
+    commission,
     description,
     docNo,
     occurredAt,
@@ -930,6 +966,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
           other.type == this.type &&
           other.currency == this.currency &&
           other.amount == this.amount &&
+          other.commission == this.commission &&
           other.description == this.description &&
           other.docNo == this.docNo &&
           other.occurredAt == this.occurredAt &&
@@ -946,6 +983,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
   final Value<TxType> type;
   final Value<Currency> currency;
   final Value<int> amount;
+  final Value<int> commission;
   final Value<String> description;
   final Value<int> docNo;
   final Value<DateTime> occurredAt;
@@ -960,6 +998,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     this.type = const Value.absent(),
     this.currency = const Value.absent(),
     this.amount = const Value.absent(),
+    this.commission = const Value.absent(),
     this.description = const Value.absent(),
     this.docNo = const Value.absent(),
     this.occurredAt = const Value.absent(),
@@ -975,6 +1014,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     required TxType type,
     required Currency currency,
     required int amount,
+    this.commission = const Value.absent(),
     this.description = const Value.absent(),
     required int docNo,
     required DateTime occurredAt,
@@ -996,6 +1036,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     Expression<String>? type,
     Expression<String>? currency,
     Expression<int>? amount,
+    Expression<int>? commission,
     Expression<String>? description,
     Expression<int>? docNo,
     Expression<DateTime>? occurredAt,
@@ -1011,6 +1052,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
       if (type != null) 'type': type,
       if (currency != null) 'currency': currency,
       if (amount != null) 'amount': amount,
+      if (commission != null) 'commission': commission,
       if (description != null) 'description': description,
       if (docNo != null) 'doc_no': docNo,
       if (occurredAt != null) 'occurred_at': occurredAt,
@@ -1028,6 +1070,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     Value<TxType>? type,
     Value<Currency>? currency,
     Value<int>? amount,
+    Value<int>? commission,
     Value<String>? description,
     Value<int>? docNo,
     Value<DateTime>? occurredAt,
@@ -1043,6 +1086,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
       type: type ?? this.type,
       currency: currency ?? this.currency,
       amount: amount ?? this.amount,
+      commission: commission ?? this.commission,
       description: description ?? this.description,
       docNo: docNo ?? this.docNo,
       occurredAt: occurredAt ?? this.occurredAt,
@@ -1080,6 +1124,9 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     if (amount.present) {
       map['amount'] = Variable<int>(amount.value);
     }
+    if (commission.present) {
+      map['commission'] = Variable<int>(commission.value);
+    }
     if (description.present) {
       map['description'] = Variable<String>(description.value);
     }
@@ -1113,6 +1160,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
           ..write('type: $type, ')
           ..write('currency: $currency, ')
           ..write('amount: $amount, ')
+          ..write('commission: $commission, ')
           ..write('description: $description, ')
           ..write('docNo: $docNo, ')
           ..write('occurredAt: $occurredAt, ')
@@ -1664,6 +1712,7 @@ typedef $$LedgerEntriesTableCreateCompanionBuilder =
       required TxType type,
       required Currency currency,
       required int amount,
+      Value<int> commission,
       Value<String> description,
       required int docNo,
       required DateTime occurredAt,
@@ -1680,6 +1729,7 @@ typedef $$LedgerEntriesTableUpdateCompanionBuilder =
       Value<TxType> type,
       Value<Currency> currency,
       Value<int> amount,
+      Value<int> commission,
       Value<String> description,
       Value<int> docNo,
       Value<DateTime> occurredAt,
@@ -1749,6 +1799,11 @@ class $$LedgerEntriesTableFilterComposer
 
   ColumnFilters<int> get amount => $composableBuilder(
     column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get commission => $composableBuilder(
+    column: $table.commission,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1845,6 +1900,11 @@ class $$LedgerEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get commission => $composableBuilder(
+    column: $table.commission,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get description => $composableBuilder(
     column: $table.description,
     builder: (column) => ColumnOrderings(column),
@@ -1927,6 +1987,11 @@ class $$LedgerEntriesTableAnnotationComposer
 
   GeneratedColumn<int> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<int> get commission => $composableBuilder(
+    column: $table.commission,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get description => $composableBuilder(
     column: $table.description,
@@ -2013,6 +2078,7 @@ class $$LedgerEntriesTableTableManager
                 Value<TxType> type = const Value.absent(),
                 Value<Currency> currency = const Value.absent(),
                 Value<int> amount = const Value.absent(),
+                Value<int> commission = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 Value<int> docNo = const Value.absent(),
                 Value<DateTime> occurredAt = const Value.absent(),
@@ -2027,6 +2093,7 @@ class $$LedgerEntriesTableTableManager
                 type: type,
                 currency: currency,
                 amount: amount,
+                commission: commission,
                 description: description,
                 docNo: docNo,
                 occurredAt: occurredAt,
@@ -2043,6 +2110,7 @@ class $$LedgerEntriesTableTableManager
                 required TxType type,
                 required Currency currency,
                 required int amount,
+                Value<int> commission = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 required int docNo,
                 required DateTime occurredAt,
@@ -2057,6 +2125,7 @@ class $$LedgerEntriesTableTableManager
                 type: type,
                 currency: currency,
                 amount: amount,
+                commission: commission,
                 description: description,
                 docNo: docNo,
                 occurredAt: occurredAt,

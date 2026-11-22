@@ -6,9 +6,16 @@ BalanceInput entry(
   TxType type,
   Currency currency,
   int amount, {
+  int commission = 0,
   bool voided = false,
 }) =>
-    (type: type, currency: currency, amount: amount, voided: voided);
+    (
+      type: type,
+      currency: currency,
+      amount: amount,
+      commission: commission,
+      voided: voided,
+    );
 
 void main() {
   test('بدون تراکنش، بیلانس خالی است', () {
@@ -17,8 +24,8 @@ void main() {
 
   test('رسید ۱۰۰۰ دالر و برد ۳۰۰ دالر: ۷۰۰ دالر طلب', () {
     final result = computeBalances([
-      entry(TxType.receive, Currency.usd, 100000), // ۱۰۰۰.۰۰ دالر
-      entry(TxType.give, Currency.usd, 30000), // ۳۰۰.۰۰ دالر
+      entry(TxType.receive, Currency.usd, 100000), 
+      entry(TxType.give, Currency.usd, 30000), 
     ]);
     expect(result[Currency.usd], 70000);
   });

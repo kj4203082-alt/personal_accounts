@@ -2,21 +2,17 @@
 import 'database/app_database.dart';
 import 'models/balance.dart';
 import 'models/enums.dart';
-/// A person together with the balance per currency.
 class PersonSummary {
   const PersonSummary(this.person, this.balances);
   final Person person;
-  /// Balance per currency in the smallest unit. Positive: credit.
-  /// Negative: debt. Currencies without entries are absent.
+
   final Map<Currency, int> balances;
 }
-/// Trims and collapses inner whitespace of a person name.
+
 String normalizeName(String raw) => raw.trim().replaceAll(RegExp(r'\s+'), ' ');
 class LedgerRepository {
   LedgerRepository(this.db);
   final AppDatabase db;
-  /// Returns the id of the person with this name in the section,
-  /// creating the account when it does not exist.
   Future<int> getOrCreatePerson(
     Section section,
     String rawName, {
@@ -40,18 +36,29 @@ class LedgerRepository {
           );
     });
   }
-  /// Saves one receive or give with an automatic document number.
+
   Future<LedgerEntry> addEntry({
     required int personId,
     required Section section,
     required TxType type,
     required Currency currency,
     required int amount,
+    int commission = 0,
     String description = '',
     DateTime? at,
   }) async {
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'must be positive');
+    }
+    if (commission < 0) {
+      throw ArgumentError.value(commission, 'commission', 'must not be negative');
+    }
+    if (section == Section.khoraka && commission != 0) {
+      throw ArgumentError.value(
+        commission,
+        'commission',
+        'khoraka has no commission',
+      );
     }
     if (section == Section.khoraka && currency != Currency.afn) {
       throw ArgumentError.value(
@@ -79,6 +86,7 @@ class LedgerRepository {
               type: type,
               currency: currency,
               amount: amount,
+              commission: Value(commission),
               description: Value(description.trim()),
               docNo: docNo,
               occurredAt: at ?? DateTime.now(),
@@ -100,7 +108,7 @@ class LedgerRepository {
       ),
     );
   }
-  /// All people of a section with their balances, sorted by name.
+
   Future<List<PersonSummary>> personSummaries(Section section) async {
     final people = await (db.select(db.persons)
           ..where((p) => p.section.equalsValue(section))
@@ -115,6 +123,7 @@ class LedgerRepository {
         type: e.type,
         currency: e.currency,
         amount: e.amount,
+        commission: e.commission,
         voided: e.voided,
       ));
     }
@@ -133,7 +142,7 @@ class LedgerRepository {
         .watch()
         .asyncMap((_) => personSummaries(section));
   }
-  /// Entries of one person, newest first (voided ones included).
+  
   Stream<List<LedgerEntry>> watchEntriesOf(int personId) {
     return (db.select(db.ledgerEntries)
           ..where((e) => e.personId.equals(personId))

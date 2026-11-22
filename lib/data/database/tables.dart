@@ -2,7 +2,6 @@ import 'package:drift/drift.dart';
 
 import '../models/enums.dart';
 
-/// اشخاص (مشتریان)؛ در هر بخش نام تکراری مجاز نیست.
 class Persons extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get section => textEnum<Section>()();
@@ -16,8 +15,6 @@ class Persons extends Table {
         {section, name},
       ];
 }
-
-/// هر رسید یا برد یک ردیف است. هیچ ردیفی پاک نمی‌شود؛ فقط باطل می‌شود.
 @DataClassName('LedgerEntry')
 @TableIndex(name: 'entries_person_idx', columns: {#personId})
 @TableIndex(name: 'entries_date_idx', columns: {#occurredAt})
@@ -28,13 +25,18 @@ class LedgerEntries extends Table {
   TextColumn get type => textEnum<TxType>()();
   TextColumn get currency => textEnum<Currency>()();
 
-  /// مبلغ به کوچک‌ترین واحد (همیشه مثبت).
+
   IntColumn get amount => integer().check(amount.isBiggerThanValue(0))();
+
+  /// Commission in the same currency and unit (hawala only).
+  /// It is always charged to the person, so it lowers the balance.
+  IntColumn get commission => integer()
+      .withDefault(const Constant(0))
+      .check(commission.isBiggerOrEqualValue(0))();
 
   TextColumn get description => text().withDefault(const Constant(''))();
   IntColumn get docNo => integer()();
 
-  /// تاریخ و ساعت ثبت. تاریخ شمسی و میلادی از همین محاسبه می‌شوند.
   DateTimeColumn get occurredAt => dateTime()();
 
   BoolColumn get voided => boolean().withDefault(const Constant(false))();
@@ -48,8 +50,6 @@ class LedgerEntries extends Table {
         {section, docNo},
       ];
 }
-
-/// تنظیمات به شکل کلید و مقدار (نام و شماره و لوگو و غیره).
 class AppSettings extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
