@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// صفحهٔ موقت؛ در مرحله‌های بعد با صفحهٔ واقعی جایگزین می‌شود.
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage({
     super.key,

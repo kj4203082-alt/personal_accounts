@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 class AppTheme {
   AppTheme._();
 
-  static const _seed = Color(0xFF1B5E20); // رنگ موقت، بعداً با لوگو هماهنگ می‌شود
+  static const _seed = Color(0xFF1B5E20);
   static const _font = 'Vazirmatn';
 
   static ThemeData get light {

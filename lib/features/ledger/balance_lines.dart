@@ -2,8 +2,6 @@
 import '../../core/strings.dart';
 import '../../core/utils/money_format.dart';
 import '../../data/models/enums.dart';
-/// One line per currency with a non-zero balance.
-/// Credit uses the primary color, debt uses the error color.
 class BalanceLines extends StatelessWidget {
   const BalanceLines({super.key, required this.balances, this.large = false});
   final Map<Currency, int> balances;

@@ -1,5 +1,4 @@
-﻿/// Converts ASCII digits 0-9 to Persian digits (U+06F0..U+06F9).
-/// All other characters are left unchanged.
+﻿
 String toPersianDigits(String input) {
   final buffer = StringBuffer();
   for (final unit in input.codeUnits) {
