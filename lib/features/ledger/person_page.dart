@@ -5,10 +5,48 @@ import '../../core/strings.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
+import '../../core/whatsapp_strings.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 import 'balance_lines.dart';
 import 'section_config.dart';
+
+Future<void> _editPhone(
+  BuildContext context,
+  WidgetRef ref,
+  int personId,
+  String? current,
+) async {
+  final controller = TextEditingController(text: current ?? '');
+  final result = await showDialog<String?>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text(WhatsappStrings.phone),
+      content: TextField(
+        controller: controller,
+        keyboardType: TextInputType.phone,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: WhatsappStrings.phoneHint),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text(WhatsappStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(dialogContext, controller.text.trim()),
+          child: const Text(WhatsappStrings.savePhone),
+        ),
+      ],
+    ),
+  );
+  if (result == null) return;
+  await ref
+      .read(ledgerRepositoryProvider)
+      .updatePhone(personId, result.isEmpty ? null : result);
+}
+
 class PersonPage extends ConsumerWidget {
   const PersonPage({super.key, required this.config, required this.personId});
   final SectionConfig config;
@@ -26,10 +64,32 @@ class PersonPage extends ConsumerWidget {
         if (summary == null) {
           return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
         }
+        final phone = summary.person.phone;
         return Scaffold(
           appBar: AppBar(title: Text(summary.person.name)),
           body: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.call, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        (phone != null && phone.isNotEmpty)
+                            ? phone
+                            : WhatsappStrings.noPhone,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit, size: 18),
+                      onPressed: () =>
+                          _editPhone(context, ref, personId, phone),
+                    ),
+                  ],
+                ),
+              ),
               Card(
                 margin: const EdgeInsets.all(12),
                 child: Padding(
@@ -89,6 +149,7 @@ class PersonPage extends ConsumerWidget {
     );
   }
 }
+
 class _History extends ConsumerWidget {
   const _History({required this.personId});
   final int personId;

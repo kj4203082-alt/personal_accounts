@@ -1,14 +1,18 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/strings.dart';
 import '../../core/utils/labels.dart';
 import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
+import '../../core/utils/whatsapp_message.dart';
+import '../../core/whatsapp_strings.dart';
 import '../../data/ledger_repository.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 import 'section_config.dart';
+
 class EntryFormPage extends ConsumerStatefulWidget {
   const EntryFormPage({
     super.key,
@@ -22,12 +26,14 @@ class EntryFormPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<EntryFormPage> createState() => _EntryFormPageState();
 }
+
 class _EntryFormPageState extends ConsumerState<EntryFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _amount = TextEditingController();
   final _description = TextEditingController();
   final _commission = TextEditingController();
+  final _phone = TextEditingController();
   late TxType _type = widget.initialType;
   late Currency _currency = widget.config.currencies.first;
   List<String> _names = const [];
@@ -55,20 +61,22 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       });
     });
   }
+
   @override
   void dispose() {
     _name.dispose();
     _amount.dispose();
     _description.dispose();
     _commission.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
-  /// Empty commission means zero. Otherwise it must be a valid amount.
   int? _parseCommission(String text) {
     if (text.trim().isEmpty) return 0;
     return parseAmount(text, _currency);
   }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final amount = parseAmount(_amount.text, _currency);
@@ -82,7 +90,11 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       final repo = ref.read(ledgerRepositoryProvider);
       final personId = _nameLocked
           ? widget.initialPersonId!
-          : await repo.getOrCreatePerson(cfg.section, _name.text);
+          : await repo.getOrCreatePerson(
+              cfg.section,
+              _name.text,
+              phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+            );
       final entry = await repo.addEntry(
         personId: personId,
         section: cfg.section,
@@ -92,12 +104,44 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
         commission: commission,
         description: _description.text,
       );
+
+      final person = await repo.getPerson(personId);
+      final balances =
+          await ref.read(databaseProvider).balancesOf(personId);
+
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final doc = toPersianDigits(entry.docNo.toString());
+
+      final message = buildWhatsappMessage(
+        type: _type,
+        personName: person.name,
+        at: entry.occurredAt,
+        amount: amount,
+        currency: _currency,
+        description: _description.text,
+        balances: balances,
+      );
+      final uri = whatsappUri(person.phone, message);
+
       context.pop();
+
+      final text = uri != null
+          ? '${Strings.saved} - ${Strings.docNo} $doc'
+          : '${Strings.saved} - ${Strings.docNo} $doc  (${WhatsappStrings.noPhone})';
+
       messenger.showSnackBar(
-        SnackBar(content: Text('${Strings.saved} - ${Strings.docNo} $doc')),
+        SnackBar(
+          content: Text(text),
+          duration: const Duration(seconds: 6),
+          action: uri != null
+              ? SnackBarAction(
+                  label: WhatsappStrings.sendWhatsapp,
+                  onPressed: () =>
+                      launchUrl(uri, mode: LaunchMode.externalApplication),
+                )
+              : null,
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -107,6 +151,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       );
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final cfg = widget.config;
@@ -151,6 +196,18 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
                   ],
                 ),
               ),
+            if (!_nameLocked) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: WhatsappStrings.phone,
+                  hintText: WhatsappStrings.phoneHint,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             SegmentedButton<TxType>(
               segments: const [

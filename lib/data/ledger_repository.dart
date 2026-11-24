@@ -142,7 +142,7 @@ class LedgerRepository {
         .watch()
         .asyncMap((_) => personSummaries(section));
   }
-  
+
   Stream<List<LedgerEntry>> watchEntriesOf(int personId) {
     return (db.select(db.ledgerEntries)
           ..where((e) => e.personId.equals(personId))
@@ -151,5 +151,16 @@ class LedgerRepository {
             (e) => OrderingTerm.desc(e.id),
           ]))
         .watch();
+  }
+
+  /// Fetches one person by id (with their phone, if any).
+  Future<Person> getPerson(int id) =>
+      (db.select(db.persons)..where((p) => p.id.equals(id))).getSingle();
+
+  /// Sets or clears a person's phone number.
+  Future<void> updatePhone(int personId, String? phone) async {
+    await (db.update(db.persons)..where((p) => p.id.equals(personId))).write(
+      PersonsCompanion(phone: Value(phone)),
+    );
   }
 }
