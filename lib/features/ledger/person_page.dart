@@ -50,10 +50,58 @@ Future<void> _editPhone(
       .updatePhone(personId, result.isEmpty ? null : result);
 }
 
+Future<void> _confirmVoid(
+  BuildContext context,
+  WidgetRef ref,
+  int entryId,
+) async {
+  final reasonController = TextEditingController();
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('باطل کردن این ثبت؟'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('این ثبت از حساب کم می‌شود ولی برای همیشه پاک نمی‌شود.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: reasonController,
+            decoration: const InputDecoration(
+              labelText: 'دلیل (اختیاری)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('انصراف'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('باطل کن'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  await ref.read(ledgerRepositoryProvider).voidEntry(
+        entryId,
+        reason: reasonController.text.trim().isEmpty
+            ? null
+            : reasonController.text.trim(),
+      );
+}
+
 class PersonPage extends ConsumerWidget {
   const PersonPage({super.key, required this.config, required this.personId});
   final SectionConfig config;
   final int personId;
+
   Future<void> _printReport(
     WidgetRef ref,
     PersonSummary summary,
@@ -71,6 +119,7 @@ class PersonPage extends ConsumerWidget {
     );
     await Printing.layoutPdf(onLayout: (format) => bytes);
   }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summaries = ref.watch(personSummariesProvider(config.section));
@@ -220,7 +269,13 @@ class _History extends ConsumerWidget {
                 e.description.isEmpty ? meta : '$meta\n${e.description}',
               ),
               isThreeLine: true,
-              trailing: e.voided ? const Text(Strings.voided) : null,
+              trailing: e.voided
+                  ? const Text(Strings.voided)
+                  : IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 20),
+                      tooltip: 'باطل کردن',
+                      onPressed: () => _confirmVoid(context, ref, e.id),
+                    ),
             );
           },
         );
