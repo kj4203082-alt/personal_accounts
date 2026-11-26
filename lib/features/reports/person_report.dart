@@ -1,7 +1,10 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'dart:typed_data';
+
 import '../../core/home_strings.dart';
 import '../../core/strings.dart';
 import '../../core/utils/date_format.dart';
@@ -10,15 +13,17 @@ import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/enums.dart';
+import '../../data/profile_repository.dart';
 
 /// Builds the PDF report of one person's full ledger, matching the
-/// proposal's sample report: date, doc no, description, receive/give
-/// per currency, and the final balance at the end.
+/// proposal's sample report: name, phone and logo at the top, date, doc
+/// no, description, receive/give per currency, and the final balance.
 Future<Uint8List> buildPersonReport({
   required String personName,
   required Section section,
   required List<LedgerEntry> entries,
   required Map<Currency, int> balances,
+  required BusinessProfile profile,
 }) async {
   final regularData =
       await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
@@ -27,38 +32,24 @@ Future<Uint8List> buildPersonReport({
   final bold = pw.Font.ttf(boldData);
   final theme = pw.ThemeData.withFont(base: regular, bold: bold);
 
+  pw.ImageProvider? logo;
+  if (profile.logoPath != null) {
+    final file = File(profile.logoPath!);
+    if (await file.exists()) {
+      logo = pw.MemoryImage(await file.readAsBytes());
+    }
+  }
+
   final doc = pw.Document(theme: theme);
   final sectionTitle =
       section == Section.hawala ? HomeStrings.hawala : HomeStrings.khoraka;
 
-  // Oldest first, so the report reads top to bottom like a ledger book.
   final sorted = entries.toList()
     ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
 
-  pw.Widget headerCell(String text) => pw.Padding(
-        padding: const pw.EdgeInsets.all(4),
-        child: pw.Text(
-          text,
-          style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-          textAlign: pw.TextAlign.center,
-        ),
-      );
-
-  pw.Widget cell(String text, {bool bold = false}) => pw.Padding(
-        padding: const pw.EdgeInsets.all(4),
-        child: pw.Text(
-          text,
-          style: pw.TextStyle(
-            fontSize: 9,
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-          ),
-          textAlign: pw.TextAlign.center,
-        ),
-      );
-
   final headers = [
     Strings.docNo,
-    HomeStrings.pickDay.contains('روز') ? 'تاریخ' : 'تاریخ',
+    'تاریخ',
     Strings.description,
     Strings.receive,
     Strings.give,
@@ -75,11 +66,10 @@ Future<Uint8List> buildPersonReport({
     if (e.voided) {
       desc = '$desc  [${HomeStrings.voided}]';
     }
-    final receive = e.type == TxType.receive
-        ? '${formatMoney(e.amount, e.currency)}'
-        : '';
+    final receive =
+        e.type == TxType.receive ? formatMoney(e.amount, e.currency) : '';
     final give =
-        e.type == TxType.give ? '${formatMoney(e.amount, e.currency)}' : '';
+        e.type == TxType.give ? formatMoney(e.amount, e.currency) : '';
     rows.add([doc, date, desc, receive, give]);
   }
 
@@ -96,9 +86,31 @@ Future<Uint8List> buildPersonReport({
       header: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    (profile.name != null && profile.name!.isNotEmpty)
+                        ? profile.name!
+                        : sectionTitle,
+                    style: pw.TextStyle(
+                        fontSize: 16, fontWeight: pw.FontWeight.bold),
+                  ),
+                  if (profile.phone != null && profile.phone!.isNotEmpty)
+                    pw.Text(profile.phone!, style: const pw.TextStyle(fontSize: 10)),
+                ],
+              ),
+              if (logo != null) pw.Image(logo, width: 48, height: 48),
+            ],
+          ),
+          pw.Divider(),
           pw.Text(
             sectionTitle,
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
           pw.Text(personName, style: const pw.TextStyle(fontSize: 12)),
           pw.SizedBox(height: 8),

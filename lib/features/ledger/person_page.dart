@@ -54,22 +54,23 @@ class PersonPage extends ConsumerWidget {
   const PersonPage({super.key, required this.config, required this.personId});
   final SectionConfig config;
   final int personId;
-
   Future<void> _printReport(
     WidgetRef ref,
     PersonSummary summary,
   ) async {
     final entries =
         await ref.read(ledgerRepositoryProvider).watchEntriesOf(personId).first;
+    final profile =
+        await ref.read(profileRepositoryProvider).getProfile(config.section);
     final bytes = await buildPersonReport(
       personName: summary.person.name,
       section: config.section,
       entries: entries,
       balances: summary.balances,
+      profile: profile,
     );
     await Printing.layoutPdf(onLayout: (format) => bytes);
   }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summaries = ref.watch(personSummariesProvider(config.section));
