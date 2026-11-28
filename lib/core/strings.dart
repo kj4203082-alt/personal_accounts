@@ -24,6 +24,9 @@ class Strings {
   static const history = 'تاریخچه';
   static const noHistory = 'هنوز چیزی ثبت نشده است';
   static const voided = 'باطل';
+  static const reports = 'گزارش‌ها';
+  static const reportsHelp =
+      'روی نام شخص بزنید تا گزارش PDF حساب کامل او ساخته شود و در واتس‌اپ بفرستید.';
   static const commission = 'کمیشن';
   static const commissionHint = 'اگر کمیشن ندارد، خالی بگذارید';
   static const invalidCommission = 'کمیشن درست نیست';

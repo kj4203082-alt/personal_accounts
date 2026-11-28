@@ -2,11 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/settings_strings.dart';
+import '../../core/utils/date_format.dart';
+import '../../data/backup_service.dart';
+import '../../data/database/db_file.dart';
 import '../../data/models/enums.dart';
-import '../../data/profile_repository.dart';
 import '../../data/providers.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -28,6 +31,11 @@ class SettingsPage extends ConsumerWidget {
             section: Section.khoraka,
             title: SettingsStrings.khorakaProfile,
           ),
+          SizedBox(height: 24),
+          _BackupSection(),
+          SizedBox(height: 24),
+          _PinSection(),
+          SizedBox(height: 24),
         ],
       ),
     );
@@ -162,6 +170,379 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// Card with a bold title, used by the sections below.
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String action,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text(SettingsStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+class _BackupSection extends ConsumerStatefulWidget {
+  const _BackupSection();
+
+  @override
+  ConsumerState<_BackupSection> createState() => _BackupSectionState();
+}
+
+class _BackupSectionState extends ConsumerState<_BackupSection> {
+  bool _busy = false;
+  String? _status;
+  String? _email;
+  DateTime? _lastAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final controller = ref.read(autoBackupProvider);
+    final email = await controller.email();
+    final lastAt = await controller.lastBackupAt();
+    if (!mounted) return;
+    setState(() {
+      _email = email;
+      _lastAt = lastAt;
+    });
+  }
+
+  /// Runs [task] with the progress bar and shows its result or error.
+  Future<void> _run(String busyText, Future<String?> Function() task) async {
+    setState(() {
+      _busy = true;
+      _status = busyText;
+    });
+    String? status;
+    try {
+      status = await task();
+    } on BackupException catch (e) {
+      status = e.message;
+    } catch (e) {
+      status = '${SettingsStrings.error}: $e';
+    }
+    _finish(status);
+    await _reload();
+  }
+
+  void _finish(String? status) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = status;
+    });
+  }
+
+  Future<void> _signIn() => _run(SettingsStrings.signingIn, () async {
+        final email = await ref.read(autoBackupProvider).signIn();
+        return email == null
+            ? SettingsStrings.signInCanceled
+            : SettingsStrings.backupDone;
+      });
+
+  Future<void> _backupNow() => _run(SettingsStrings.backingUp, () async {
+        await ref.read(autoBackupProvider).backupNow();
+        return SettingsStrings.backupDone;
+      });
+
+  Future<void> _signOut() async {
+    final ok = await _confirm(
+      context,
+      title: SettingsStrings.signOut,
+      message: SettingsStrings.signOutConfirm,
+      action: SettingsStrings.signOut,
+    );
+    if (!ok) return;
+    await _run(SettingsStrings.signingOut, () async {
+      await ref.read(autoBackupProvider).signOut();
+      return null;
+    });
+  }
+
+  Future<void> _restore() async {
+    setState(() {
+      _busy = true;
+      _status = SettingsStrings.downloading;
+    });
+    DownloadedBackup? downloaded;
+    try {
+      downloaded = await ref.read(backupServiceProvider).download();
+    } on BackupException catch (e) {
+      _finish(e.message);
+      return;
+    } catch (e) {
+      _finish('${SettingsStrings.error}: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (downloaded == null) {
+      _finish(SettingsStrings.noBackupFound);
+      return;
+    }
+
+    final which = downloaded.isToday
+        ? SettingsStrings.todayCopy
+        : SettingsStrings.yesterdayCopy;
+    final when = downloaded.modifiedTime;
+    final whenText =
+        when == null ? '' : ': ${jalaliDate(when)}  ${timeFa(when)}';
+    final ok = await _confirm(
+      context,
+      title: SettingsStrings.restore,
+      message: '${SettingsStrings.restoreConfirm}\n\n$which$whenText',
+      action: SettingsStrings.restore,
+    );
+    if (!ok) {
+      await downloaded.file.delete();
+      _finish(null);
+      return;
+    }
+
+    // Close the live database, swap the file, then reopen everything.
+    await ref.read(databaseProvider).close();
+    await replaceDatabaseFile(downloaded.file);
+    await downloaded.file.delete();
+    ref.invalidate(databaseProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(SettingsStrings.restoreDone)),
+    );
+    context.go('/');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final email = _email;
+    final lastAt = _lastAt;
+    return _SectionCard(
+      title: SettingsStrings.backupTitle,
+      children: [
+        if (email == null)
+          const Text(SettingsStrings.backupHelp)
+        else ...[
+          Text('${SettingsStrings.account}: $email'),
+          const SizedBox(height: 4),
+          Text(
+            lastAt == null
+                ? SettingsStrings.noBackupYet
+                : '${SettingsStrings.lastBackup}: '
+                    '${jalaliDate(lastAt)}  ${timeFa(lastAt)}',
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (email == null) ...[
+          FilledButton(
+            onPressed: _busy ? null : _signIn,
+            child: const Text(SettingsStrings.signIn),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : _restore,
+            child: const Text(SettingsStrings.restoreNewPhone),
+          ),
+        ] else ...[
+          FilledButton(
+            onPressed: _busy ? null : _backupNow,
+            child: const Text(SettingsStrings.backupNow),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : _restore,
+            child: const Text(SettingsStrings.restore),
+          ),
+          TextButton(
+            onPressed: _busy ? null : _signOut,
+            child: const Text(SettingsStrings.signOut),
+          ),
+        ],
+        if (_busy) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (_status != null) ...[
+          const SizedBox(height: 12),
+          Text(_status!),
+        ],
+      ],
+    );
+  }
+}
+
+class _PinSection extends StatelessWidget {
+  const _PinSection();
+
+  Future<void> _changePin(BuildContext context) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ChangePinDialog(),
+    );
+    if (changed == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(SettingsStrings.pinChanged)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SectionCard(
+      title: SettingsStrings.pinTitle,
+      children: [
+        OutlinedButton(
+          onPressed: () => _changePin(context),
+          child: const Text(SettingsStrings.changePin),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChangePinDialog extends ConsumerStatefulWidget {
+  const _ChangePinDialog();
+
+  @override
+  ConsumerState<_ChangePinDialog> createState() => _ChangePinDialogState();
+}
+
+class _ChangePinDialogState extends ConsumerState<_ChangePinDialog> {
+  final _current = TextEditingController();
+  final _new = TextEditingController();
+  final _repeat = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _new.dispose();
+    _repeat.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final pin = _new.text.trim();
+    String? error;
+    if (pin.length < 4) {
+      error = SettingsStrings.pinTooShort;
+    } else if (pin != _repeat.text.trim()) {
+      error = SettingsStrings.pinMismatch;
+    }
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    setState(() => _busy = true);
+    final repo = ref.read(settingsRepositoryProvider);
+    if (!await repo.checkPin(_current.text.trim())) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = SettingsStrings.pinWrong;
+      });
+      return;
+    }
+    await repo.setPin(pin);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Widget _field(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: c,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(SettingsStrings.changePin),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(_current, SettingsStrings.currentPin),
+            _field(_new, SettingsStrings.newPin),
+            _field(_repeat, SettingsStrings.repeatPin),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text(SettingsStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: const Text(SettingsStrings.save),
+        ),
+      ],
     );
   }
 }

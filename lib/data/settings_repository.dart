@@ -41,6 +41,11 @@ class SettingsRepository {
     return row?.value;
   }
 
+  /// Removes one setting value.
+  Future<void> deleteValue(String key) async {
+    await (db.delete(db.appSettings)..where((s) => s.key.equals(key))).go();
+  }
+
   /// Saves or replaces one setting value.
   Future<void> setValue(String key, String value) async {
     await db.into(db.appSettings).insertOnConflictUpdate(

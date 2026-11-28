@@ -2,7 +2,6 @@
 import 'database/app_database.dart';
 import 'models/balance.dart';
 import 'models/enums.dart';
-import 'ledger_repository.dart';
 class PersonSummary {
   const PersonSummary(this.person, this.balances);
   final Person person;

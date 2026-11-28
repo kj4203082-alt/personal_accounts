@@ -1,4 +1,6 @@
-﻿import 'package:drift/drift.dart';
+﻿import 'dart:io';
+
+import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import '../models/balance.dart';
 import '../models/enums.dart';
@@ -21,6 +23,24 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+  bool _closed = false;
+
+  /// Closing twice is harmless (restore closes the database itself and the
+  /// provider closes it again when it is disposed).
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await super.close();
+  }
+
+  /// Writes a consistent copy of the whole database to [target], even while
+  /// the app is in use. [target] must not exist.
+  Future<void> exportTo(File target) async {
+    if (await target.exists()) await target.delete();
+    await customStatement('VACUUM INTO ?', [target.path]);
+  }
+
   Future<Map<Currency, int>> balancesOf(int personId) async {
     final rows = await (select(ledgerEntries)
           ..where((t) => t.personId.equals(personId)))

@@ -1,8 +1,6 @@
-﻿import '../../data/ledger_repository.dart';
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:printing/printing.dart';
 import '../../core/strings.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money_format.dart';
@@ -10,7 +8,7 @@ import '../../core/utils/persian_digits.dart';
 import '../../core/whatsapp_strings.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
-import '../reports/person_report.dart';
+import '../reports/share_report.dart';
 import 'balance_lines.dart';
 import 'section_config.dart';
 
@@ -102,24 +100,6 @@ class PersonPage extends ConsumerWidget {
   final SectionConfig config;
   final int personId;
 
-  Future<void> _printReport(
-    WidgetRef ref,
-    PersonSummary summary,
-  ) async {
-    final entries =
-        await ref.read(ledgerRepositoryProvider).watchEntriesOf(personId).first;
-    final profile =
-        await ref.read(profileRepositoryProvider).getProfile(config.section);
-    final bytes = await buildPersonReport(
-      personName: summary.person.name,
-      section: config.section,
-      entries: entries,
-      balances: summary.balances,
-      profile: profile,
-    );
-    await Printing.layoutPdf(onLayout: (format) => bytes);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summaries = ref.watch(personSummariesProvider(config.section));
@@ -139,9 +119,10 @@ class PersonPage extends ConsumerWidget {
             title: Text(summary.person.name),
             actions: [
               IconButton(
-                tooltip: 'گزارش',
+                tooltip: 'گزارش PDF',
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                onPressed: () => _printReport(ref, summary),
+                onPressed: () =>
+                    sharePersonReport(context, ref, config.section, summary),
               ),
             ],
           ),
