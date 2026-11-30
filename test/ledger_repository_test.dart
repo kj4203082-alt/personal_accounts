@@ -155,7 +155,7 @@ void main() {
       amount: 500,
     );
     await repo.voidEntry(e.id, reason: 'typo');
-    await repo.voidEntry(e.id); // voiding twice is harmless
+    await repo.voidEntry(e.id); 
     final list = await repo.personSummaries(Section.hawala);
     expect(list.single.balances[Currency.afn], 500);
     final rows = await db.select(db.ledgerEntries).get();
@@ -176,7 +176,6 @@ void main() {
       ),
       throwsArgumentError,
     );
-    // khoraka supports only AFN
     expect(
       repo.addEntry(
         personId: k,
@@ -187,7 +186,6 @@ void main() {
       ),
       throwsArgumentError,
     );
-    // person belongs to another section
     expect(
       repo.addEntry(
         personId: h,

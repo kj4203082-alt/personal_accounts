@@ -236,6 +236,7 @@ class _History extends ConsumerWidget {
                 '${Strings.docNo} ${toPersianDigits(e.docNo.toString())}'
                 '  |  ${jalaliDate(e.occurredAt)}  ${timeFa(e.occurredAt)}'
                 '\n${gregorianDate(e.occurredAt)}'
+                '${e.location.trim().isNotEmpty ? '\nمکان: ${e.location.trim()}' : ''}'
                 '${e.commission > 0 ? '  |  ${Strings.commission}: ${formatMoney(e.commission, e.currency)}' : ''}';
             return ListTile(
               leading: CircleAvatar(

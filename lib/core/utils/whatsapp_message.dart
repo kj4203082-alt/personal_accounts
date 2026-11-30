@@ -9,6 +9,7 @@ import '../whatsapp_strings.dart';
 String buildWhatsappMessage({
   required TxType type,
   required String personName,
+  String location = '',
   required DateTime at,
   required int amount,
   required Currency currency,
@@ -26,6 +27,10 @@ String buildWhatsappMessage({
     '\u{1F5D3} ${timeFa(at)} \u2014 ${gregorianDate(at)} \u2014 ${jalaliDate(at)}',
     '\u{1F4B5} ${WhatsappStrings.amountLabel}: ${formatMoney(amount, currency)}',
   ];
+
+  if (location.trim().isNotEmpty) {
+    lines.add('مکان: ${location.trim()}');
+  }
 
   if (description.trim().isNotEmpty) {
     lines.add('\u{1F4DD} ${WhatsappStrings.by}: ${description.trim()}');
@@ -65,3 +70,4 @@ Uri? whatsappUri(String? rawPhone, String message) {
     'https://wa.me/$international?text=${Uri.encodeComponent(message)}',
   );
 }
+

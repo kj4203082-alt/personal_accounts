@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
@@ -6,17 +6,28 @@ import '../models/balance.dart';
 import '../models/enums.dart';
 import 'tables.dart';
 part 'app_database.g.dart';
-@DriftDatabase(tables: [Persons, LedgerEntries, AppSettings])
+@DriftDatabase(tables: [Persons, LedgerEntries, AppSettings, CardEntries])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
       : super(executor ?? driftDatabase(name: 'accounts'));
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 6;
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.addColumn(ledgerEntries, ledgerEntries.commission);
+          }
+          if (from < 3) {
+            await m.createTable(cardEntries);
+          } else if (from < 4) {
+            await m.addColumn(cardEntries, cardEntries.location);
+          }
+          if (from < 5) {
+            await m.addColumn(cardEntries, cardEntries.groupId);
+          }
+          if (from < 6) {
+            await m.addColumn(ledgerEntries, ledgerEntries.location);
           }
         },
         beforeOpen: (details) async {
@@ -61,4 +72,16 @@ class AppDatabase extends _$AppDatabase {
         .getSingle();
     return (row.read(maxDoc) ?? 1000) + 1;
   }
+
+  /// Next card-reader document number; starts at 1001, independent from
+  /// hawala and khoraka.
+  Future<int> nextCardDocNo(int groupId) async {
+    final maxDoc = cardEntries.docNo.max();
+    final row = await (selectOnly(cardEntries)
+          ..addColumns([maxDoc])
+          ..where(cardEntries.groupId.equals(groupId)))
+        .getSingle();
+    return (row.read(maxDoc) ?? 1000) + 1;
+  }
 }
+

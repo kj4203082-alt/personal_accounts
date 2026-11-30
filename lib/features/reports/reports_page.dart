@@ -9,8 +9,7 @@ import '../ledger/balance_lines.dart';
 import '../ledger/section_config.dart';
 import 'share_report.dart';
 
-/// Reports tab: every person of a section; tapping one builds the PDF of
-/// their full account and opens the share sheet (WhatsApp).
+
 class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
 

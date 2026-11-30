@@ -1,4 +1,5 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'card_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'backup_controller.dart';
 import 'backup_service.dart';
@@ -8,8 +9,7 @@ import 'models/enums.dart';
 import 'profile_repository.dart';
 import 'settings_repository.dart';
 
-/// The open database. Invalidating it (after a restore) reopens the file
-/// and rebuilds everything that depends on it.
+
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
   ref.onDispose(db.close);
@@ -35,8 +35,7 @@ final profileRepositoryProvider = Provider<ProfileRepository>(
   (ref) => ProfileRepository(ref.watch(settingsRepositoryProvider)),
 );
 
-/// Google sign-in and Drive access. Does not depend on the database, so the
-/// sign-in survives a restore.
+
 final backupServiceProvider = Provider<BackupService>((ref) => BackupService());
 
 final autoBackupProvider = Provider<BackupController>(
@@ -45,4 +44,14 @@ final autoBackupProvider = Provider<BackupController>(
     ref.watch(settingsRepositoryProvider),
     ref.watch(databaseProvider),
   ),
+);
+
+final cardRepositoryProvider = Provider<CardRepository>(
+  (ref) => CardRepository(ref.watch(databaseProvider)),
+);
+
+final cardEntriesProvider = StreamProvider.family<List<CardEntryRow>, int>(
+  (ref, groupId) => ref.watch(cardRepositoryProvider).watchAll(groupId),
+);final cardTotalProvider = StreamProvider<int>(
+  (ref) => ref.watch(cardRepositoryProvider).watchCombinedTotal(),
 );

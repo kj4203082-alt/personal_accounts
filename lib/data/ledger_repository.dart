@@ -1,4 +1,4 @@
-﻿import 'package:drift/drift.dart';
+import 'package:drift/drift.dart';
 import 'database/app_database.dart';
 import 'models/balance.dart';
 import 'models/enums.dart';
@@ -45,6 +45,7 @@ class LedgerRepository {
     required int amount,
     int commission = 0,
     String description = '',
+    String location = '',
     DateTime? at,
   }) async {
     if (amount <= 0) {
@@ -88,6 +89,7 @@ class LedgerRepository {
               amount: amount,
               commission: Value(commission),
               description: Value(description.trim()),
+              location: Value(location.trim()),
               docNo: docNo,
               occurredAt: at ?? DateTime.now(),
             ),

@@ -30,6 +30,11 @@ class MainShell extends StatelessWidget {
             label: 'خوراکه',
           ),
           NavigationDestination(
+            icon: Icon(Icons.credit_card_outlined),
+            selectedIcon: Icon(Icons.credit_card),
+            label: 'کارتخوان',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.menu_book_outlined),
             selectedIcon: Icon(Icons.menu_book),
             label: 'روزنامچه',

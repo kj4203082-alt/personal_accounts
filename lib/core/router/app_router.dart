@@ -1,6 +1,10 @@
 import 'package:go_router/go_router.dart';
 
 import '../../data/models/enums.dart';
+import '../../data/database/app_database.dart';
+import '../../features/cardreader/card_entry_form_page.dart';
+import '../../features/cardreader/card_list_page.dart';
+import '../../features/cardreader/card_reader_home_page.dart';
 import '../../features/hawala/hawala_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/journal/journal_page.dart';
@@ -12,7 +16,6 @@ import '../../features/reports/reports_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../../features/shell/main_shell.dart';
 
-/// Entry form and person page for one section.
 List<GoRoute> _sectionRoutes(SectionConfig cfg) => [
       GoRoute(
         path: '${cfg.basePath}/entry',
@@ -50,6 +53,10 @@ final appRouter = GoRouter(
           GoRoute(path: '/khoraka', builder: (c, s) => const KhorakaPage()),
         ]),
         StatefulShellBranch(routes: [
+          GoRoute(path: '/cardreader', builder: (c, s) => const CardReaderHomePage()),
+          GoRoute(path: '/cardreader/group/:groupId', builder: (c, s) => CardListPage(groupId: int.parse(s.pathParameters['groupId']!))),
+        ]),
+        StatefulShellBranch(routes: [
           GoRoute(path: '/journal', builder: (c, s) => const JournalPage()),
         ]),
         StatefulShellBranch(routes: [
@@ -58,6 +65,14 @@ final appRouter = GoRouter(
       ],
     ),
     GoRoute(path: '/settings', builder: (c, s) => const SettingsPage()),
+    GoRoute(
+      path: '/cardreader/entry',
+      builder: (c, s) => CardEntryFormPage(
+        initialEntry: s.extra is CardEntry ? s.extra as CardEntry : null,
+        groupId: int.tryParse(s.uri.queryParameters['groupId'] ?? '') ?? 1,
+      ),
+    ),
     for (final cfg in sectionConfigs) ..._sectionRoutes(cfg),
   ],
 );
+

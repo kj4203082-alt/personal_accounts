@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,6 +30,7 @@ class EntryFormPage extends ConsumerStatefulWidget {
 class _EntryFormPageState extends ConsumerState<EntryFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _location = TextEditingController();
   final _amount = TextEditingController();
   final _description = TextEditingController();
   final _commission = TextEditingController();
@@ -65,6 +66,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
   @override
   void dispose() {
     _name.dispose();
+    _location.dispose();
     _amount.dispose();
     _description.dispose();
     _commission.dispose();
@@ -101,6 +103,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
         type: _type,
         currency: _currency,
         amount: amount,
+        location: _location.text.trim(),
         commission: commission,
         description: _description.text,
       );
@@ -118,6 +121,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
         personName: person.name,
         at: entry.occurredAt,
         amount: amount,
+        location: _location.text.trim(),
         currency: _currency,
         description: _description.text,
         balances: balances,
@@ -181,6 +185,15 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
               onChanged: (_) => setState(() {}),
               validator: (v) =>
                   normalizeName(v ?? '').isEmpty ? Strings.enterName : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _location,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'مکان',
+                border: OutlineInputBorder(),
+              ),
             ),
             if (suggestions.isNotEmpty)
               Padding(

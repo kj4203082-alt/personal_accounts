@@ -46,3 +46,17 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+# Backup files
+*.bak
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+# Signing keys
+*.jks
+*.keystore
+key.properties

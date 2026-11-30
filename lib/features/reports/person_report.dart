@@ -15,9 +15,7 @@ import '../../data/database/app_database.dart';
 import '../../data/models/enums.dart';
 import '../../data/profile_repository.dart';
 
-/// Builds the PDF report of one person's full ledger, matching the
-/// proposal's sample report: name, phone and logo at the top, date, doc
-/// no, description, receive/give per currency, and the final balance.
+
 Future<Uint8List> buildPersonReport({
   required String personName,
   required Section section,
