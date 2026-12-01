@@ -1,4 +1,4 @@
-﻿import '../home_strings.dart';
+import '../home_strings.dart';
 import 'date_format.dart';
 import 'labels.dart';
 import 'money_format.dart';
@@ -10,6 +10,7 @@ String buildWhatsappMessage({
   required TxType type,
   required String personName,
   String location = '',
+  String referenceNo = '',
   required DateTime at,
   required int amount,
   required Currency currency,
@@ -30,6 +31,9 @@ String buildWhatsappMessage({
 
   if (location.trim().isNotEmpty) {
     lines.add('مکان: ${location.trim()}');
+  }
+  if (referenceNo.trim().isNotEmpty) {
+    lines.add('نمبر دستی: ${referenceNo.trim()}');
   }
 
   if (description.trim().isNotEmpty) {
@@ -70,4 +74,3 @@ Uri? whatsappUri(String? rawPhone, String message) {
     'https://wa.me/$international?text=${Uri.encodeComponent(message)}',
   );
 }
-

@@ -5,49 +5,70 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../../core/utils/date_format.dart';
+import '../../core/utils/date_range_dialog.dart';
 import '../../data/ledger_repository.dart';
+import '../../data/models/balance.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 import 'person_report.dart';
 
-/// Builds the PDF of one person's full account.
 Future<Uint8List> _buildReport(
   WidgetRef ref,
   Section section,
   PersonSummary summary,
+  DateTimeRange range,
 ) async {
   final entries = await ref
       .read(ledgerRepositoryProvider)
       .watchEntriesOf(summary.person.id)
       .first;
+  final filtered = entries
+      .where(
+        (e) =>
+            !e.occurredAt.isBefore(range.start) &&
+            e.occurredAt.isBefore(range.end),
+      )
+      .toList();
+  final balances = computeBalances(
+    filtered.map(
+      (e) => (
+        type: e.type,
+        currency: e.currency,
+        amount: e.amount,
+        commission: e.commission,
+        voided: e.voided,
+      ),
+    ),
+  );
   final profile = await ref.read(profileRepositoryProvider).getProfile(section);
   return buildPersonReport(
     personName: summary.person.name,
     section: section,
-    entries: entries,
-    balances: summary.balances,
+    entries: filtered,
+    balances: balances,
     profile: profile,
+    periodStart: range.start,
+    periodEnd: range.end,
   );
 }
 
-/// File name like "Ahmad_1405-09-06.pdf" (characters that are not allowed
-/// in file names are removed).
 String reportFileName(String personName, DateTime now) {
   final safe = personName
       .replaceAll(RegExp(r'[\\/:*?"<>|]'), '')
       .replaceAll(RegExp(r'\s+'), '_');
   final date = jalaliDateAscii(now).replaceAll('/', '-');
-  return '${safe.isEmpty ? 'report' : safe}_$date.pdf';
+  final prefix = safe.isEmpty ? 'report' : safe;
+  return '${prefix}_$date.pdf';
 }
 
-/// Opens the Android share sheet with the PDF, so it can be sent on
-/// WhatsApp (or saved). Shows a progress dialog while the PDF is built.
 Future<void> sharePersonReport(
   BuildContext context,
   WidgetRef ref,
   Section section,
   PersonSummary summary,
 ) async {
+  final range = await showJalaliDateRangeDialog(context);
+  if (range == null || !context.mounted) return;
   final navigator = Navigator.of(context, rootNavigator: true);
   showDialog<void>(
     context: context,
@@ -55,7 +76,7 @@ Future<void> sharePersonReport(
     builder: (_) => const Center(child: CircularProgressIndicator()),
   );
   try {
-    final bytes = await _buildReport(ref, section, summary);
+    final bytes = await _buildReport(ref, section, summary, range);
     navigator.pop();
     await Printing.sharePdf(
       bytes: bytes,
@@ -64,9 +85,8 @@ Future<void> sharePersonReport(
   } catch (e) {
     navigator.pop();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطا در ساختن گزارش: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا در ساختن گزارش: $e')));
     }
   }
 }

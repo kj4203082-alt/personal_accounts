@@ -449,6 +449,18 @@ class $LedgerEntriesTable extends LedgerEntries
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _referenceNoMeta = const VerificationMeta(
+    'referenceNo',
+  );
+  @override
+  late final GeneratedColumn<String> referenceNo = GeneratedColumn<String>(
+    'reference_no',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _descriptionMeta = const VerificationMeta(
     'description',
   );
@@ -538,6 +550,7 @@ class $LedgerEntriesTable extends LedgerEntries
     amount,
     commission,
     location,
+    referenceNo,
     description,
     docNo,
     occurredAt,
@@ -587,6 +600,15 @@ class $LedgerEntriesTable extends LedgerEntries
       context.handle(
         _locationMeta,
         location.isAcceptableOrUnknown(data['location']!, _locationMeta),
+      );
+    }
+    if (data.containsKey('reference_no')) {
+      context.handle(
+        _referenceNoMeta,
+        referenceNo.isAcceptableOrUnknown(
+          data['reference_no']!,
+          _referenceNoMeta,
+        ),
       );
     }
     if (data.containsKey('description')) {
@@ -689,6 +711,10 @@ class $LedgerEntriesTable extends LedgerEntries
         DriftSqlType.string,
         data['${effectivePrefix}location'],
       )!,
+      referenceNo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reference_no'],
+      )!,
       description: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}description'],
@@ -745,6 +771,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
   /// It is always charged to the person, so it lowers the balance.
   final int commission;
   final String location;
+  final String referenceNo;
   final String description;
   final int docNo;
   final DateTime occurredAt;
@@ -761,6 +788,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     required this.amount,
     required this.commission,
     required this.location,
+    required this.referenceNo,
     required this.description,
     required this.docNo,
     required this.occurredAt,
@@ -792,6 +820,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     map['amount'] = Variable<int>(amount);
     map['commission'] = Variable<int>(commission);
     map['location'] = Variable<String>(location);
+    map['reference_no'] = Variable<String>(referenceNo);
     map['description'] = Variable<String>(description);
     map['doc_no'] = Variable<int>(docNo);
     map['occurred_at'] = Variable<DateTime>(occurredAt);
@@ -816,6 +845,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       amount: Value(amount),
       commission: Value(commission),
       location: Value(location),
+      referenceNo: Value(referenceNo),
       description: Value(description),
       docNo: Value(docNo),
       occurredAt: Value(occurredAt),
@@ -850,6 +880,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       amount: serializer.fromJson<int>(json['amount']),
       commission: serializer.fromJson<int>(json['commission']),
       location: serializer.fromJson<String>(json['location']),
+      referenceNo: serializer.fromJson<String>(json['referenceNo']),
       description: serializer.fromJson<String>(json['description']),
       docNo: serializer.fromJson<int>(json['docNo']),
       occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
@@ -877,6 +908,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
       'amount': serializer.toJson<int>(amount),
       'commission': serializer.toJson<int>(commission),
       'location': serializer.toJson<String>(location),
+      'referenceNo': serializer.toJson<String>(referenceNo),
       'description': serializer.toJson<String>(description),
       'docNo': serializer.toJson<int>(docNo),
       'occurredAt': serializer.toJson<DateTime>(occurredAt),
@@ -896,6 +928,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     int? amount,
     int? commission,
     String? location,
+    String? referenceNo,
     String? description,
     int? docNo,
     DateTime? occurredAt,
@@ -912,6 +945,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     amount: amount ?? this.amount,
     commission: commission ?? this.commission,
     location: location ?? this.location,
+    referenceNo: referenceNo ?? this.referenceNo,
     description: description ?? this.description,
     docNo: docNo ?? this.docNo,
     occurredAt: occurredAt ?? this.occurredAt,
@@ -932,6 +966,9 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
           ? data.commission.value
           : this.commission,
       location: data.location.present ? data.location.value : this.location,
+      referenceNo: data.referenceNo.present
+          ? data.referenceNo.value
+          : this.referenceNo,
       description: data.description.present
           ? data.description.value
           : this.description,
@@ -959,6 +996,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
           ..write('amount: $amount, ')
           ..write('commission: $commission, ')
           ..write('location: $location, ')
+          ..write('referenceNo: $referenceNo, ')
           ..write('description: $description, ')
           ..write('docNo: $docNo, ')
           ..write('occurredAt: $occurredAt, ')
@@ -980,6 +1018,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
     amount,
     commission,
     location,
+    referenceNo,
     description,
     docNo,
     occurredAt,
@@ -1000,6 +1039,7 @@ class LedgerEntry extends DataClass implements Insertable<LedgerEntry> {
           other.amount == this.amount &&
           other.commission == this.commission &&
           other.location == this.location &&
+          other.referenceNo == this.referenceNo &&
           other.description == this.description &&
           other.docNo == this.docNo &&
           other.occurredAt == this.occurredAt &&
@@ -1018,6 +1058,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
   final Value<int> amount;
   final Value<int> commission;
   final Value<String> location;
+  final Value<String> referenceNo;
   final Value<String> description;
   final Value<int> docNo;
   final Value<DateTime> occurredAt;
@@ -1034,6 +1075,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     this.amount = const Value.absent(),
     this.commission = const Value.absent(),
     this.location = const Value.absent(),
+    this.referenceNo = const Value.absent(),
     this.description = const Value.absent(),
     this.docNo = const Value.absent(),
     this.occurredAt = const Value.absent(),
@@ -1051,6 +1093,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     required int amount,
     this.commission = const Value.absent(),
     this.location = const Value.absent(),
+    this.referenceNo = const Value.absent(),
     this.description = const Value.absent(),
     required int docNo,
     required DateTime occurredAt,
@@ -1074,6 +1117,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     Expression<int>? amount,
     Expression<int>? commission,
     Expression<String>? location,
+    Expression<String>? referenceNo,
     Expression<String>? description,
     Expression<int>? docNo,
     Expression<DateTime>? occurredAt,
@@ -1091,6 +1135,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
       if (amount != null) 'amount': amount,
       if (commission != null) 'commission': commission,
       if (location != null) 'location': location,
+      if (referenceNo != null) 'reference_no': referenceNo,
       if (description != null) 'description': description,
       if (docNo != null) 'doc_no': docNo,
       if (occurredAt != null) 'occurred_at': occurredAt,
@@ -1110,6 +1155,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     Value<int>? amount,
     Value<int>? commission,
     Value<String>? location,
+    Value<String>? referenceNo,
     Value<String>? description,
     Value<int>? docNo,
     Value<DateTime>? occurredAt,
@@ -1127,6 +1173,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
       amount: amount ?? this.amount,
       commission: commission ?? this.commission,
       location: location ?? this.location,
+      referenceNo: referenceNo ?? this.referenceNo,
       description: description ?? this.description,
       docNo: docNo ?? this.docNo,
       occurredAt: occurredAt ?? this.occurredAt,
@@ -1170,6 +1217,9 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
     if (location.present) {
       map['location'] = Variable<String>(location.value);
     }
+    if (referenceNo.present) {
+      map['reference_no'] = Variable<String>(referenceNo.value);
+    }
     if (description.present) {
       map['description'] = Variable<String>(description.value);
     }
@@ -1205,6 +1255,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntry> {
           ..write('amount: $amount, ')
           ..write('commission: $commission, ')
           ..write('location: $location, ')
+          ..write('referenceNo: $referenceNo, ')
           ..write('description: $description, ')
           ..write('docNo: $docNo, ')
           ..write('occurredAt: $occurredAt, ')
@@ -2559,6 +2610,7 @@ typedef $$LedgerEntriesTableCreateCompanionBuilder =
       required int amount,
       Value<int> commission,
       Value<String> location,
+      Value<String> referenceNo,
       Value<String> description,
       required int docNo,
       required DateTime occurredAt,
@@ -2577,6 +2629,7 @@ typedef $$LedgerEntriesTableUpdateCompanionBuilder =
       Value<int> amount,
       Value<int> commission,
       Value<String> location,
+      Value<String> referenceNo,
       Value<String> description,
       Value<int> docNo,
       Value<DateTime> occurredAt,
@@ -2656,6 +2709,11 @@ class $$LedgerEntriesTableFilterComposer
 
   ColumnFilters<String> get location => $composableBuilder(
     column: $table.location,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get referenceNo => $composableBuilder(
+    column: $table.referenceNo,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2762,6 +2820,11 @@ class $$LedgerEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get referenceNo => $composableBuilder(
+    column: $table.referenceNo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get description => $composableBuilder(
     column: $table.description,
     builder: (column) => ColumnOrderings(column),
@@ -2853,6 +2916,11 @@ class $$LedgerEntriesTableAnnotationComposer
   GeneratedColumn<String> get location =>
       $composableBuilder(column: $table.location, builder: (column) => column);
 
+  GeneratedColumn<String> get referenceNo => $composableBuilder(
+    column: $table.referenceNo,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get description => $composableBuilder(
     column: $table.description,
     builder: (column) => column,
@@ -2940,6 +3008,7 @@ class $$LedgerEntriesTableTableManager
                 Value<int> amount = const Value.absent(),
                 Value<int> commission = const Value.absent(),
                 Value<String> location = const Value.absent(),
+                Value<String> referenceNo = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 Value<int> docNo = const Value.absent(),
                 Value<DateTime> occurredAt = const Value.absent(),
@@ -2956,6 +3025,7 @@ class $$LedgerEntriesTableTableManager
                 amount: amount,
                 commission: commission,
                 location: location,
+                referenceNo: referenceNo,
                 description: description,
                 docNo: docNo,
                 occurredAt: occurredAt,
@@ -2974,6 +3044,7 @@ class $$LedgerEntriesTableTableManager
                 required int amount,
                 Value<int> commission = const Value.absent(),
                 Value<String> location = const Value.absent(),
+                Value<String> referenceNo = const Value.absent(),
                 Value<String> description = const Value.absent(),
                 required int docNo,
                 required DateTime occurredAt,
@@ -2990,6 +3061,7 @@ class $$LedgerEntriesTableTableManager
                 amount: amount,
                 commission: commission,
                 location: location,
+                referenceNo: referenceNo,
                 description: description,
                 docNo: docNo,
                 occurredAt: occurredAt,

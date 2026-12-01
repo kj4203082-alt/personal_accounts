@@ -36,8 +36,10 @@ class CardRepository {
       throw ArgumentError.value(holderName, 'holderName', 'must not be empty');
     }
     return db.transaction(() async {
-      final docNo = await db.nextCardDocNo(groupId);
-      final id = await db.into(db.cardEntries).insert(
+      final docNo = await db.nextCardDocNo();
+      final id = await db
+          .into(db.cardEntries)
+          .insert(
             CardEntriesCompanion.insert(
               docNo: docNo,
               groupId: Value(groupId),
@@ -50,8 +52,9 @@ class CardRepository {
               occurredAt: at ?? DateTime.now(),
             ),
           );
-      return (db.select(db.cardEntries)..where((e) => e.id.equals(id)))
-          .getSingle();
+      return (db.select(
+        db.cardEntries,
+      )..where((e) => e.id.equals(id))).getSingle();
     });
   }
 
@@ -72,26 +75,29 @@ class CardRepository {
     if (name.isEmpty) {
       throw ArgumentError.value(holderName, 'holderName', 'must not be empty');
     }
-    final updated = await (db.update(db.cardEntries)
-          ..where((e) => e.id.equals(entryId) & e.voided.equals(false)))
-        .write(
-      CardEntriesCompanion(
-        cardNo: Value(cardNo.trim()),
-        holderName: Value(name),
-        fatherName: Value(fatherName.trim()),
-        amount: Value(amount),
-        location: Value(location.trim()),
-        description: Value(description.trim()),
-      ),
-    );
+    final updated =
+        await (db.update(
+          db.cardEntries,
+        )..where((e) => e.id.equals(entryId) & e.voided.equals(false))).write(
+          CardEntriesCompanion(
+            cardNo: Value(cardNo.trim()),
+            holderName: Value(name),
+            fatherName: Value(fatherName.trim()),
+            amount: Value(amount),
+            location: Value(location.trim()),
+            description: Value(description.trim()),
+          ),
+        );
     if (updated == 0) {
       throw StateError('ثبت پیدا نشد یا قبلاً باطل شده است.');
     }
-  }  /// Voids an entry. It stays in the database but is not counted.
+  }
+
+  /// Voids an entry. It stays in the database but is not counted.
   Future<void> voidEntry(int entryId, {String? reason}) async {
-    await (db.update(db.cardEntries)
-          ..where((e) => e.id.equals(entryId) & e.voided.equals(false)))
-        .write(
+    await (db.update(
+      db.cardEntries,
+    )..where((e) => e.id.equals(entryId) & e.voided.equals(false))).write(
       CardEntriesCompanion(
         voided: const Value(true),
         voidedAt: Value(DateTime.now()),
@@ -100,43 +106,51 @@ class CardRepository {
     );
   }
 
-  /// All entries, oldest first, each with its running total
-  /// (the "remaining" / Ø¨Ø§Ù‚ÛŒÙ…Ø§Ù†Ø¯Ù‡ column, matching the proposal).
-  Future<List<CardEntryRow>> allWithRunningTotal([int? groupId]) async {
+  /// Entries of one group (or all groups when null), oldest first.
+  SimpleSelectStatement<$CardEntriesTable, CardEntry> _query([int? groupId]) {
     final query = db.select(db.cardEntries)
-      ..orderBy([(e) => OrderingTerm.asc(e.occurredAt)]);
+      ..orderBy([
+        (e) => OrderingTerm.asc(e.occurredAt),
+        (e) => OrderingTerm.asc(e.id),
+      ]);
     if (groupId != null) {
       query.where((e) => e.groupId.equals(groupId));
     }
-    final rows = await query.get();
+    return query;
+  }
+
+  /// Adds the running total (the "remaining" / باقیمانده column of the
+  /// proposal) to entries given oldest first. Voided entries are not counted.
+  static List<CardEntryRow> withRunningTotal(List<CardEntry> rows) {
     var total = 0;
-    final result = <CardEntryRow>[];
-    for (final e in rows) {
-      if (!e.voided) total += e.amount;
-      result.add(CardEntryRow(e, total));
-    }
-    return result;
+    return [
+      for (final e in rows)
+        CardEntryRow(e, total += e.voided ? 0 : e.amount),
+    ];
   }
-  Stream<List<CardEntryRow>> watchAll(int groupId) {
-    return db
-        .customSelect('SELECT 1', readsFrom: {db.cardEntries})
-        .watch()
-        .asyncMap((_) async {
-      final list = await allWithRunningTotal(groupId);
-      return list.reversed.toList();
-    });
-  }
-  Stream<int> watchCombinedTotal() {
-    return db
-        .customSelect('SELECT 1', readsFrom: {db.cardEntries})
-        .watch()
-        .asyncMap((_) => currentTotal());
-  }
-  Future<int> currentTotal() async {
-    final list = await allWithRunningTotal();
-    return list.isEmpty ? 0 : list.last.runningTotal;
-  }
+
+  /// All entries, oldest first, each with its running total.
+  Future<List<CardEntryRow>> allWithRunningTotal([int? groupId]) async =>
+      withRunningTotal(await _query(groupId).get());
+
+  /// Entries of one group, newest first, updated after every change.
+  ///
+  /// The rows come straight from drift's watched query and are mapped
+  /// synchronously. Re-querying inside `asyncMap` (the previous approach)
+  /// lost the update when the list page was hidden behind the form page:
+  /// Riverpod pauses hidden pages' subscriptions, and the paused `asyncMap`
+  /// never delivered the new rows, so they only appeared after a restart.
+  Stream<List<CardEntryRow>> watchAll(int groupId) => _query(groupId)
+      .watch()
+      .map((rows) => withRunningTotal(rows).reversed.toList());
+
+  /// Total of all groups (card-reader home), updated after every change.
+  Stream<int> watchCombinedTotal() => _query().watch().map(_totalOf);
+
+  Future<int> currentTotal() async => _totalOf(await _query().get());
+
+  static int _totalOf(List<CardEntry> rows) => rows.fold(
+        0,
+        (sum, e) => e.voided ? sum : sum + e.amount,
+      );
 }
-
-
-

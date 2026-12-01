@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/strings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
 import '../../data/ledger_repository.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
@@ -9,7 +11,8 @@ import '../ledger/balance_lines.dart';
 import '../ledger/section_config.dart';
 import 'share_report.dart';
 
-
+/// Reports tab: every person of a section; tapping one builds the PDF of
+/// their full account and opens the share sheet (WhatsApp).
 class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
 
@@ -29,35 +32,69 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: SegmentedButton<Section>(
-              segments: [
-                for (final c in sectionConfigs)
-                  ButtonSegment(value: c.section, label: Text(c.title)),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.page,
+              AppSpace.xs,
+              AppSpace.page,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Hint card.
+                Container(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandTint,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        color: AppColors.brand,
+                        size: 20,
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(
+                          Strings.reportsHelp,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: AppColors.brandDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                SegmentedButton<Section>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final c in sectionConfigs)
+                      ButtonSegment(
+                        value: c.section,
+                        label: Text(c.title),
+                        icon: Icon(
+                          c.section == Section.hawala
+                              ? Icons.currency_exchange_rounded
+                              : Icons.storefront_rounded,
+                        ),
+                      ),
+                  ],
+                  selected: {_config.section},
+                  onSelectionChanged: (s) => setState(() {
+                    _config =
+                        sectionConfigs.firstWhere((c) => c.section == s.first);
+                  }),
+                ),
+                const SizedBox(height: AppSpace.md),
+                SearchField(
+                  hint: Strings.searchHint,
+                  onChanged: (v) =>
+                      setState(() => _query = normalizeName(v).toLowerCase()),
+                ),
               ],
-              selected: {_config.section},
-              onSelectionChanged: (s) => setState(() {
-                _config = sectionConfigs.firstWhere((c) => c.section == s.first);
-              }),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-            child: TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: Strings.searchHint,
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (v) =>
-                  setState(() => _query = normalizeName(v).toLowerCase()),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              Strings.reportsHelp,
-              style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
           Expanded(
@@ -70,16 +107,23 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                     if (s.person.name.toLowerCase().contains(_query)) s,
                 ];
                 if (shown.isEmpty) {
-                  return Center(
-                    child: Text(
-                      list.isEmpty ? Strings.noHistory : Strings.noResult,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                  return EmptyState(
+                    icon: list.isEmpty
+                        ? Icons.description_outlined
+                        : Icons.search_off_rounded,
+                    message: list.isEmpty ? Strings.noHistory : Strings.noResult,
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.page,
+                    AppSpace.md,
+                    AppSpace.page,
+                    AppSpace.xxl,
+                  ),
                   itemCount: shown.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpace.sm),
                   itemBuilder: (context, i) => _ReportTile(
                     section: _config.section,
                     summary: shown[i],
@@ -102,22 +146,31 @@ class _ReportTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        title: Text(
-          summary.person.name,
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: BalanceLines(balances: summary.balances),
-        ),
-        trailing: const Icon(Icons.share),
-        onTap: () => sharePersonReport(context, ref, section, summary),
+    return AppCard(
+      onTap: () => sharePersonReport(context, ref, section, summary),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.md,
+      ),
+      child: Row(
+        children: [
+          PersonAvatar(name: summary.person.name),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  summary.person.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                BalanceLines(balances: summary.balances),
+              ],
+            ),
+          ),
+          const TintIcon(icon: Icons.ios_share_rounded, size: 40),
+        ],
       ),
     );
   }

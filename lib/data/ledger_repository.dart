@@ -46,6 +46,7 @@ class LedgerRepository {
     int commission = 0,
     String description = '',
     String location = '',
+    String referenceNo = '',
     DateTime? at,
   }) async {
     if (amount <= 0) {
@@ -90,6 +91,7 @@ class LedgerRepository {
               commission: Value(commission),
               description: Value(description.trim()),
               location: Value(location.trim()),
+      referenceNo: Value(referenceNo.trim()),
               docNo: docNo,
               occurredAt: at ?? DateTime.now(),
             ),
@@ -98,7 +100,60 @@ class LedgerRepository {
           .getSingle();
     });
   }
-  /// Voids an entry. It stays in the database but is not counted.
+  /// Updates an existing non-voided entry without changing its document number or date.
+  Future<void> updateEntry({
+    required int entryId,
+    required int personId,
+    required Section section,
+    required TxType type,
+    required Currency currency,
+    required int amount,
+    int commission = 0,
+    String description = '',
+    String location = '',
+    String referenceNo = '',
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'must be positive');
+    }
+    if (commission < 0) {
+      throw ArgumentError.value(commission, 'commission', 'must not be negative');
+    }
+    if (section == Section.khoraka && commission != 0) {
+      throw ArgumentError.value(commission, 'commission', 'khoraka has no commission');
+    }
+    if (section == Section.khoraka && currency != Currency.afn) {
+      throw ArgumentError.value(currency, 'currency', 'khoraka supports only AFN');
+    }
+    await db.transaction(() async {
+      final person = await (db.select(db.persons)
+            ..where((p) => p.id.equals(personId)))
+          .getSingleOrNull();
+      if (person == null || person.section != section) {
+        throw ArgumentError.value(personId, 'personId', 'person not found in this section');
+      }
+      final existing = await (db.select(db.ledgerEntries)
+            ..where((e) => e.id.equals(entryId)))
+          .getSingleOrNull();
+      if (existing == null || existing.voided || existing.section != section) {
+        throw StateError('Entry cannot be edited.');
+      }
+      await (db.update(db.ledgerEntries)
+            ..where((e) => e.id.equals(entryId) & e.voided.equals(false)))
+          .write(
+        LedgerEntriesCompanion(
+          personId: Value(personId),
+          type: Value(type),
+          currency: Value(currency),
+          amount: Value(amount),
+          commission: Value(commission),
+          description: Value(description.trim()),
+          location: Value(location.trim()),
+          referenceNo: Value(referenceNo.trim()),
+        ),
+      );
+    });
+  }  /// Voids an entry. It stays in the database but is not counted.
   Future<void> voidEntry(int entryId, {String? reason}) async {
     await (db.update(db.ledgerEntries)
           ..where((e) => e.id.equals(entryId) & e.voided.equals(false)))
@@ -155,7 +210,9 @@ class LedgerRepository {
         .watch();
   }
 
-  /// Fetches one person by id (with their phone, if any).
+  /// Fetches one ledger entry by id.
+  Future<LedgerEntry> getEntry(int id) =>
+      (db.select(db.ledgerEntries)..where((e) => e.id.equals(id))).getSingle();  /// Fetches one person by id (with their phone, if any).
   Future<Person> getPerson(int id) =>
       (db.select(db.persons)..where((p) => p.id.equals(id))).getSingle();
 

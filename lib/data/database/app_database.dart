@@ -1,39 +1,44 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+
 import '../models/balance.dart';
 import '../models/enums.dart';
 import 'tables.dart';
 part 'app_database.g.dart';
+
 @DriftDatabase(tables: [Persons, LedgerEntries, AppSettings, CardEntries])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'accounts'));
+    : super(executor ?? driftDatabase(name: 'accounts'));
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            await m.addColumn(ledgerEntries, ledgerEntries.commission);
-          }
-          if (from < 3) {
-            await m.createTable(cardEntries);
-          } else if (from < 4) {
-            await m.addColumn(cardEntries, cardEntries.location);
-          }
-          if (from < 5) {
-            await m.addColumn(cardEntries, cardEntries.groupId);
-          }
-          if (from < 6) {
-            await m.addColumn(ledgerEntries, ledgerEntries.location);
-          }
-        },
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-        },
-      );
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(ledgerEntries, ledgerEntries.commission);
+      }
+      if (from < 3) {
+        await m.createTable(cardEntries);
+      } else if (from < 4) {
+        await m.addColumn(cardEntries, cardEntries.location);
+      }
+      if (from < 5) {
+        await m.addColumn(cardEntries, cardEntries.groupId);
+      }
+      if (from < 6) {
+        await m.addColumn(ledgerEntries, ledgerEntries.location);
+      }
+      if (from < 7) {
+        await m.addColumn(ledgerEntries, ledgerEntries.referenceNo);
+      }
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
   bool _closed = false;
 
   /// Closing twice is harmless (restore closes the database itself and the
@@ -53,34 +58,39 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<Map<Currency, int>> balancesOf(int personId) async {
-    final rows = await (select(ledgerEntries)
-          ..where((t) => t.personId.equals(personId)))
-        .get();
-    return computeBalances(rows.map((r) => (
+    final rows = await (select(
+      ledgerEntries,
+    )..where((t) => t.personId.equals(personId))).get();
+    return computeBalances(
+      rows.map(
+        (r) => (
           type: r.type,
           currency: r.currency,
           amount: r.amount,
           commission: r.commission,
           voided: r.voided,
-        )));
+        ),
+      ),
+    );
   }
+
   Future<int> nextDocNo(Section section) async {
     final maxDoc = ledgerEntries.docNo.max();
-    final row = await (selectOnly(ledgerEntries)
-          ..addColumns([maxDoc])
-          ..where(ledgerEntries.section.equalsValue(section)))
-        .getSingle();
+    final row =
+        await (selectOnly(ledgerEntries)
+              ..addColumns([maxDoc])
+              ..where(ledgerEntries.section.equalsValue(section)))
+            .getSingle();
     return (row.read(maxDoc) ?? 1000) + 1;
   }
 
   /// Next card-reader document number; starts at 1001, independent from
   /// hawala and khoraka.
-  Future<int> nextCardDocNo(int groupId) async {
+  Future<int> nextCardDocNo() async {
     final maxDoc = cardEntries.docNo.max();
-    final row = await (selectOnly(cardEntries)
-          ..addColumns([maxDoc])
-          ..where(cardEntries.groupId.equals(groupId)))
-        .getSingle();
+    final row = await (selectOnly(
+      cardEntries,
+    )..addColumns([maxDoc])).getSingle();
     return (row.read(maxDoc) ?? 1000) + 1;
   }
 }

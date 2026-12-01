@@ -26,6 +26,8 @@ List<GoRoute> _sectionRoutes(SectionConfig cfg) => [
           initialType: s.uri.queryParameters['type'] == 'give'
               ? TxType.give
               : TxType.receive,
+          initialEntryId:
+              int.tryParse(s.uri.queryParameters['entryId'] ?? ''),
         ),
       ),
       GoRoute(

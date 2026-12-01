@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/settings_strings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
 import '../../core/utils/date_format.dart';
 import '../../data/backup_service.dart';
 import '../../data/database/db_file.dart';
@@ -20,22 +22,31 @@ class SettingsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text(SettingsStrings.title)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.page,
+          AppSpace.xs,
+          AppSpace.page,
+          AppSpace.xxl,
+        ),
         children: const [
+          SectionTitle(
+            'پروفایل‌ها',
+            icon: Icons.business_rounded,
+            padding: EdgeInsets.fromLTRB(4, AppSpace.sm, 4, AppSpace.md),
+          ),
           _ProfileSection(
             section: Section.hawala,
             title: SettingsStrings.hawalaProfile,
           ),
-          SizedBox(height: 24),
+          SizedBox(height: AppSpace.md),
           _ProfileSection(
             section: Section.khoraka,
             title: SettingsStrings.khorakaProfile,
           ),
-          SizedBox(height: 24),
+          SectionTitle('امنیت و کاپی', icon: Icons.shield_rounded),
           _BackupSection(),
-          SizedBox(height: 24),
+          SizedBox(height: AppSpace.md),
           _PinSection(),
-          SizedBox(height: 24),
         ],
       ),
     );
@@ -110,97 +121,127 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundImage:
-                      _logoPath != null ? FileImage(File(_logoPath!)) : null,
-                  child: _logoPath == null
-                      ? const Icon(Icons.store, size: 28)
+    return _SectionCard(
+      title: widget.title,
+      icon: widget.section == Section.hawala
+          ? Icons.currency_exchange_rounded
+          : Icons.storefront_rounded,
+      children: [
+        // Logo.
+        Container(
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: AppColors.brandTint.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.brand, width: 2),
+                  image: _logoPath != null
+                      ? DecorationImage(
+                          image: FileImage(File(_logoPath!)),
+                          fit: BoxFit.cover,
+                        )
                       : null,
                 ),
-                const SizedBox(width: 12),
-                TextButton(
-                  onPressed: _pickLogo,
-                  child: Text(
-                    _logoPath == null
-                        ? SettingsStrings.chooseLogo
-                        : SettingsStrings.changeLogo,
-                  ),
+                child: _logoPath == null
+                    ? const Icon(
+                        Icons.storefront_rounded,
+                        size: 30,
+                        color: AppColors.brand,
+                      )
+                    : null,
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Text(
+                  SettingsStrings.logo,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(color: AppColors.brand),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _name,
-              decoration: const InputDecoration(
-                labelText: SettingsStrings.name,
-                border: OutlineInputBorder(),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: SettingsStrings.phone,
-                border: OutlineInputBorder(),
+              TextButton.icon(
+                onPressed: _pickLogo,
+                icon: const Icon(Icons.photo_library_outlined, size: 20),
+                label: Text(
+                  _logoPath == null
+                      ? SettingsStrings.chooseLogo
+                      : SettingsStrings.changeLogo,
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text(SettingsStrings.save),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: AppSpace.lg),
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(
+            labelText: SettingsStrings.name,
+            prefixIcon: Icon(Icons.badge_outlined),
+          ),
+        ),
+        const SizedBox(height: AppSpace.md),
+        TextField(
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: SettingsStrings.phone,
+            prefixIcon: Icon(Icons.call_outlined),
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded),
+          label: const Text(SettingsStrings.save),
+        ),
+      ],
     );
   }
 }
 
 
-/// Card with a bold title, used by the sections below.
+/// Card with an icon and a bold title, used by every settings section.
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.children});
+  const _SectionCard({
+    required this.title,
+    required this.children,
+    this.icon = Icons.tune_rounded,
+  });
 
   final String title;
+  final IconData icon;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            ...children,
-          ],
-        ),
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              TintIcon(icon: icon, size: 40),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.lg),
+          ...children,
+        ],
       ),
     );
   }
@@ -371,6 +412,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     final lastAt = _lastAt;
     return _SectionCard(
       title: SettingsStrings.backupTitle,
+      icon: Icons.cloud_sync_rounded,
       children: [
         if (email == null)
           const Text(SettingsStrings.backupHelp)
@@ -442,6 +484,7 @@ class _PinSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SectionCard(
       title: SettingsStrings.pinTitle,
+      icon: Icons.lock_rounded,
       children: [
         OutlinedButton(
           onPressed: () => _changePin(context),
@@ -509,7 +552,6 @@ class _ChangePinDialogState extends ConsumerState<_ChangePinDialog> {
           textAlign: TextAlign.center,
           decoration: InputDecoration(
             labelText: label,
-            border: const OutlineInputBorder(),
           ),
         ),
       );

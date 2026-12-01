@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/card_strings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
+import '../../core/utils/labels.dart';
 import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
 import '../../data/models/enums.dart';
@@ -92,7 +95,9 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
       final doc = toPersianDigits(docNo.toString());
       context.pop();
       messenger.showSnackBar(
-        SnackBar(content: Text('${CardStrings.saved} - ${CardStrings.docNo} $doc')),
+        SnackBar(
+          content: Text('${CardStrings.saved} - ${CardStrings.docNo} $doc'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -104,79 +109,115 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.initialEntry == null ? CardStrings.newEntry : 'ویرایش ثبت')),
+      appBar: AppBar(
+        title: Text(
+          widget.initialEntry == null ? CardStrings.newEntry : 'ویرایش ثبت',
+        ),
+      ),
+      bottomNavigationBar: BottomActionBar(
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: _saving
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.check_rounded),
+          label: const Text(CardStrings.save),
+        ),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.page,
+            AppSpace.xs,
+            AppSpace.page,
+            AppSpace.xl,
+          ),
           children: [
-            TextFormField(
-              controller: _cardNo,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: CardStrings.cardNo,
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? CardStrings.enterCardNo : null,
+            FormSection(
+              title: 'کارت و دارنده',
+              icon: Icons.credit_card_rounded,
+              children: [
+                TextFormField(
+                  controller: _cardNo,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: CardStrings.cardNo,
+                    prefixIcon: Icon(Icons.credit_card_outlined),
+                  ),
+                  validator: (v) =>
+                      (v ?? '').trim().isEmpty ? CardStrings.enterCardNo : null,
+                ),
+                TextFormField(
+                  controller: _holderName,
+                  decoration: const InputDecoration(
+                    labelText: CardStrings.holderName,
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                  validator: (v) => (v ?? '').trim().isEmpty
+                      ? CardStrings.enterHolderName
+                      : null,
+                ),
+                TextFormField(
+                  controller: _fatherName,
+                  decoration: const InputDecoration(
+                    labelText: CardStrings.fatherName,
+                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _holderName,
-              decoration: const InputDecoration(
-                labelText: CardStrings.holderName,
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? CardStrings.enterHolderName : null,
+            FormSection(
+              title: CardStrings.amount,
+              icon: Icons.payments_rounded,
+              children: [
+                TextFormField(
+                  controller: _amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: Theme.of(context).textTheme.titleLarge,
+                  decoration: InputDecoration(
+                    labelText: CardStrings.amount,
+                    suffixText: currencyName(Currency.afn),
+                    prefixIcon: const Icon(Icons.payments_outlined),
+                  ),
+                  validator: (v) => parseAmount(v ?? '', Currency.afn) == null
+                      ? CardStrings.invalidAmount
+                      : null,
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _fatherName,
-              decoration: const InputDecoration(
-                labelText: CardStrings.fatherName,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: CardStrings.amount,
-                suffixText: 'Ø§ÙØºØ§Ù†ÛŒ',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) => parseAmount(v ?? '', Currency.afn) == null
-                  ? CardStrings.invalidAmount
-                  : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _location,
-              minLines: 1,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'مکان و آدرس',
-                hintText: 'مکان یا آدرس مربوط به این تراکنش',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _description,
-              minLines: 5,
-              maxLines: 10,
-              decoration: const InputDecoration(
-                labelText: CardStrings.description,
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text(CardStrings.save),
+            FormSection(
+              title: 'جزئیات',
+              icon: Icons.notes_rounded,
+              children: [
+                TextFormField(
+                  controller: _location,
+                  minLines: 1,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'مکان و آدرس',
+                    hintText: 'مکان یا آدرس مربوط به این تراکنش',
+                    prefixIcon: Icon(Icons.place_outlined),
+                  ),
+                ),
+                TextFormField(
+                  controller: _description,
+                  minLines: 4,
+                  maxLines: 10,
+                  decoration: const InputDecoration(
+                    labelText: CardStrings.description,
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -184,4 +225,3 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
     );
   }
 }
-

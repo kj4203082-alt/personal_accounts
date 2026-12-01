@@ -43,6 +43,7 @@ class LedgerEntries extends Table {
       integer().withDefault(const Constant(0))();
 
   TextColumn get location => text().withDefault(const Constant(''))();
+  TextColumn get referenceNo => text().withDefault(const Constant(''))();
 
   TextColumn get description =>
       text().withDefault(const Constant(''))();
@@ -132,6 +133,7 @@ class CardEntries extends Table {
         {docNo},
       ];
 }
+
 
 
 
