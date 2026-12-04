@@ -56,7 +56,11 @@ app.*.map.json
 .env
 .env.*
 !.env.example
-# Signing keys
+# Signing keys (release keystore lives outside the project; never commit
+# keystores, exported keys or their passwords)
 *.jks
 *.keystore
+*.p12
+*.pfx
 key.properties
+**/key.properties

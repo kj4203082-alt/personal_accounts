@@ -3,11 +3,9 @@ import 'dart:io';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../core/google_config.dart';
-import 'database/app_database.dart';
-import 'database/db_file.dart';
+import 'sync/backup_remote.dart';
 
 /// A backup failure with a message the user can read (Dari).
 class BackupException implements Exception {
@@ -37,31 +35,6 @@ String describeSignInError(GoogleSignInException e) {
   }
 }
 
-/// Local calendar day as yyyy-MM-dd; used to know whether today's remote
-/// copy is really from today.
-String dayKey(DateTime t) =>
-    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
-
-/// What to do with the remote copies before uploading a new one.
-enum RotationAction {
-  /// No copy yet: just create today's.
-  createToday,
-
-  /// Today's copy is from today: overwrite it, keep yesterday's as is.
-  replaceToday,
-
-  /// Today's copy is from an earlier day: it becomes yesterday's
-  /// (the old yesterday's copy is removed), then a new today's is created.
-  rotate,
-}
-
-/// Decides the rotation from the day stored on the remote "today" copy.
-RotationAction decideRotation({required String? remoteTodayDay, required String today}) {
-  if (remoteTodayDay == null) return RotationAction.createToday;
-  if (remoteTodayDay == today) return RotationAction.replaceToday;
-  return RotationAction.rotate;
-}
-
 /// An http client that adds the Google authorization header to every
 /// request, so googleapis (Drive API) calls are authenticated.
 class _GoogleAuthClient extends http.BaseClient {
@@ -77,9 +50,10 @@ class _GoogleAuthClient extends http.BaseClient {
   }
 }
 
-/// Backs up the database to the private appData folder of the user's
-/// Google Drive. As in the proposal there are only two copies: today's and
-/// yesterday's, so a mistake today never destroys yesterday's copy.
+/// Google sign-in and access to the user's private Drive app folder.
+///
+/// Backups live in `appDataFolder`: only this app, signed in as this user,
+/// can see them, so each user's data stays in their own Drive.
 class BackupService {
   BackupService() : _googleSignIn = GoogleSignIn.instance;
 
@@ -88,9 +62,6 @@ class BackupService {
   GoogleSignInAccount? _currentUser;
 
   static const _scopes = [drive.DriveApi.driveAppdataScope];
-  static const _todayName = 'backup_today.sqlite';
-  static const _yesterdayName = 'backup_yesterday.sqlite';
-  static const _dayProperty = 'day';
 
   /// The signed-in Google account, or null.
   GoogleSignInAccount? get currentUser => _currentUser;
@@ -127,9 +98,17 @@ class BackupService {
     _currentUser = null;
   }
 
-  /// Drive client. With [interactive] false nothing is shown to the user
-  /// and null is returned when access is not already granted.
-  Future<drive.DriveApi?> _driveApi({required bool interactive}) async {
+  /// The signed-in user's Drive app folder.
+  ///
+  /// With [interactive] false nothing is shown to the user, and null is
+  /// returned when access is not already granted (e.g. in the background).
+  /// When [ownerId] is given, null (silent) or an error (interactive) is
+  /// returned if another Google account is signed in, so one user's data
+  /// never goes to another user's Drive.
+  Future<BackupRemote?> remote({
+    required bool interactive,
+    String? ownerId,
+  }) async {
     await _ensureInitialized();
     try {
       var account = _currentUser;
@@ -140,123 +119,88 @@ class BackupService {
       }
       _currentUser = account;
 
+      if (ownerId != null && account.id != ownerId) {
+        if (!interactive) return null;
+        throw BackupException(
+          'جیمیلی که وارد شده، صاحب حساب‌های این موبایل نیست.',
+        );
+      }
+
       final client = account.authorizationClient;
       var authorization = await client.authorizationForScopes(_scopes);
       if (authorization == null) {
         if (!interactive) return null;
         authorization = await client.authorizeScopes(_scopes);
       }
-      return drive.DriveApi(
-        _GoogleAuthClient({
-          'Authorization': 'Bearer ${authorization.accessToken}',
-        }),
+      return DriveBackupRemote(
+        drive.DriveApi(
+          _GoogleAuthClient({
+            'Authorization': 'Bearer ${authorization.accessToken}',
+          }),
+        ),
       );
     } on GoogleSignInException catch (e) {
       if (!interactive) return null;
       throw BackupException(describeSignInError(e));
     }
   }
+}
 
-  Future<drive.File?> _findFile(drive.DriveApi api, String name) async {
-    final result = await api.files.list(
+/// [BackupRemote] backed by the Drive `appDataFolder`.
+class DriveBackupRemote implements BackupRemote {
+  DriveBackupRemote(this._api);
+
+  final drive.DriveApi _api;
+
+  @override
+  Future<List<RemoteBackup>> list() async {
+    final result = await _api.files.list(
       spaces: 'appDataFolder',
-      q: "name = '$name' and trashed = false",
+      q: "trashed = false and name contains 'backup_'",
       $fields: 'files(id, name, appProperties, modifiedTime)',
+      pageSize: 100,
     );
-    final files = result.files;
-    if (files == null || files.isEmpty) return null;
-    return files.first;
+    return [
+      for (final f in result.files ?? const <drive.File>[])
+        if (f.id != null && f.name != null && f.name!.endsWith('.sqlite'))
+          RemoteBackup(
+            id: f.id!,
+            name: f.name!,
+            generation: int.tryParse(f.appProperties?['gen'] ?? ''),
+            sha256: f.appProperties?['sha256'],
+            rows: int.tryParse(f.appProperties?['rows'] ?? ''),
+            day: f.appProperties?['day'],
+            modified: f.modifiedTime,
+          ),
+    ];
   }
 
-  Future<void> _downloadTo(
-    drive.DriveApi api,
-    String fileId,
-    File destination,
-  ) async {
-    final media = await api.files.get(
-      fileId,
+  @override
+  Future<void> upload(
+    File file, {
+    required String name,
+    required Map<String, String> properties,
+  }) async {
+    await _api.files.create(
+      drive.File(
+        name: name,
+        parents: ['appDataFolder'],
+        appProperties: properties,
+      ),
+      uploadMedia: drive.Media(file.openRead(), await file.length()),
+    );
+  }
+
+  @override
+  Future<void> download(String id, File destination) async {
+    final media = await _api.files.get(
+      id,
       downloadOptions: drive.DownloadOptions.fullMedia,
     ) as drive.Media;
     final sink = destination.openWrite();
     await media.stream.pipe(sink);
   }
 
-  /// Uploads a snapshot of [db] as today's copy, rotating today's old copy
-  /// into yesterday's when it is from an earlier day.
-  ///
-  /// With [interactive] false (automatic daily backup) nothing is shown and
-  /// false is returned when the user is not signed in. Returns true on
-  /// success.
-  Future<bool> backup(AppDatabase db, {bool interactive = true}) async {
-    final api = await _driveApi(interactive: interactive);
-    if (api == null) return false;
-
-    final tempDir = await getTemporaryDirectory();
-    final snapshot = File('${tempDir.path}/backup_snapshot.sqlite');
-    await db.exportTo(snapshot);
-    try {
-      final today = dayKey(DateTime.now());
-      final remoteToday = await _findFile(api, _todayName);
-      final action = decideRotation(
-        remoteTodayDay: remoteToday?.appProperties?[_dayProperty],
-        today: today,
-      );
-
-      if (action == RotationAction.rotate) {
-        final oldYesterday = await _findFile(api, _yesterdayName);
-        if (oldYesterday != null) await api.files.delete(oldYesterday.id!);
-        await api.files.update(drive.File(name: _yesterdayName), remoteToday!.id!);
-      }
-
-      final media = drive.Media(snapshot.openRead(), await snapshot.length());
-      final meta = drive.File(appProperties: {_dayProperty: today});
-      if (action == RotationAction.replaceToday) {
-        await api.files.update(meta, remoteToday!.id!, uploadMedia: media);
-      } else {
-        meta
-          ..name = _todayName
-          ..parents = ['appDataFolder'];
-        await api.files.create(meta, uploadMedia: media);
-      }
-      return true;
-    } finally {
-      if (await snapshot.exists()) await snapshot.delete();
-    }
-  }
-
-  /// Downloads the newest remote copy (today's, else yesterday's) into a
-  /// temporary file and checks that it is a database. The live database is
-  /// not touched. Returns null when Drive has no copy.
-  Future<DownloadedBackup?> download() async {
-    final api = await _driveApi(interactive: true);
-    final tempDir = await getTemporaryDirectory();
-    for (final name in [_todayName, _yesterdayName]) {
-      final remote = await _findFile(api!, name);
-      if (remote == null) continue;
-      final file = File('${tempDir.path}/restore_$name');
-      await _downloadTo(api, remote.id!, file);
-      if (!await isSqliteFile(file)) {
-        await file.delete();
-        throw BackupException('فایل کاپی در گوگل درایف خراب است.');
-      }
-      return DownloadedBackup(
-        file: file,
-        isToday: name == _todayName,
-        modifiedTime: remote.modifiedTime?.toLocal(),
-      );
-    }
-    return null;
-  }
-}
-
-/// A backup downloaded from Drive, ready to replace the live database.
-class DownloadedBackup {
-  const DownloadedBackup({
-    required this.file,
-    required this.isToday,
-    this.modifiedTime,
-  });
-  final File file;
-  final bool isToday;
-  final DateTime? modifiedTime;
+  @override
+  Future<void> delete(String id) => _api.files.delete(id);
 }

@@ -1,7 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android Gradle plugin.
+    // Kotlin is compiled by AGP (built-in Kotlin, see gradle.properties).
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing: android/key.properties (git-ignored) points to the upload
+// keystore, which is kept outside the project. Secrets never live in Git.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -16,7 +28,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.etihadamu.personal_accounts"
+        applicationId = "com.company.management"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +41,40 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Always the upload key, never the debug key.
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+// Fail a release build early and clearly when the signing setup is missing,
+// instead of producing an unsigned or debug-signed bundle. Debug builds and
+// tests are not affected.
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any {
+        it.project == project && it.name.contains("Release")
+    }
+    if (buildsRelease) {
+        val storePath = keystoreProperties.getProperty("storeFile")
+        if (!keystorePropertiesFile.exists() || storePath == null || !file(storePath).exists()) {
+            throw GradleException(
+                "Release signing is not set up: android/key.properties or the " +
+                    "upload keystore it points to is missing. Restore them from " +
+                    "your backup before building a release."
+            )
         }
     }
 }

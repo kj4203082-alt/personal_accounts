@@ -53,4 +53,46 @@ class SettingsStrings {
   static const pinMismatch = 'رمزها یکسان نیستند';
   static const pinWrong = 'رمز فعلی درست نیست';
   static const pinChanged = 'رمز تغییر کرد';
+
+  // Gmail ownership of this phone's data
+  static const appPin = 'رمز اپلیکیشن';
+  static const confirm = 'تأیید';
+  static const wrongAppPin = 'رمز اپلیکیشن درست نیست.';
+  static const transferTitle = 'انتقال حساب‌ها به جیمیل دیگر';
+  static const transferHelp =
+      'اگر می‌خواهید حساب‌های این موبایل از این به بعد در جیمیل دیگری کاپی '
+      'شوند، رمز اپلیکیشن را بنویسید و بعد جیمیل نو را انتخاب کنید.';
+  static const foreignBackupTitle = 'کاپی از جیمیل دیگر';
+  static String foreignBackupHelp(String? from, String? owner) =>
+      'این کاپی از جیمیل ${from ?? 'دیگری'} است، نه از صاحب حساب‌های این '
+      'موبایل${owner == null ? '' : ' ($owner)'}. اگر بازگردانده شود، تمام '
+      'حساب‌های فعلی این موبایل با حساب‌های آن جیمیل عوض می‌شوند.\n\n'
+      'برای ادامه رمز اپلیکیشن را بنویسید.';
+  static String ownerInfo(String owner) => 'حساب‌های این موبایل متعلق به: $owner';
+
+  // Automatic backup / sync
+  static const autoBackupOn =
+      'کاپی خودکار فعال شد. از این به بعد هر ثبت، ویرایش و باطل کردن خودش '
+      'در گوگل درایف کاپی می‌شود.';
+  static const decisionTitle = 'در گوگل درایف کاپی موجود است';
+  static const decisionMessage =
+      'هم در این موبایل حساب ثبت شده و هم در گوگل درایف این جیمیل کاپی '
+      'قبلی موجود است.\n\n'
+      '• «بازگرداندن از گوگل درایف»: حساب‌های این موبایل با کاپی گوگل درایف '
+      'عوض می‌شوند.\n'
+      '• «نگه داشتن حساب‌های این موبایل»: حساب‌های این موبایل به عنوان کاپی '
+      'نو ذخیره می‌شوند (کاپی‌های قبلی هم تا مدتی در گوگل درایف می‌مانند).';
+  static const restoreFromDrive = 'بازگرداندن از گوگل درایف';
+  static const keepLocal = 'نگه داشتن حساب‌های این موبایل';
+  static const copyFrom = 'تاریخ کاپی';
+  static const pendingChanges = 'تغییرات در صف';
+  static const syncUpToDate = 'همه چیز در گوگل درایف کاپی شده است';
+  static const syncPending = 'تغییرات نو در صف کاپی هستند';
+  static const syncSyncing = 'در حال کاپی گرفتن…';
+  static const syncOffline =
+      'انترنت وصل نیست. تغییرات در صف می‌مانند و بعد از وصل شدن فرستاده می‌شوند.';
+  static const syncError = 'کاپی آخر ناکام شد؛ دوباره کوشش می‌شود.';
+  static const syncNeedsRestore =
+      'این موبایل خالی است ولی در گوگل درایف کاپی موجود است. اول حساب‌ها را بازگردانید.';
+  static const syncNotConnected = 'جیمیل وصل نیست';
 }

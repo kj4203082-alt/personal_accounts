@@ -310,12 +310,13 @@ pw.Widget cellText(
   );
 }
 
-/// Shamsi date with the Gregorian date under it, in a table cell.
+/// Shamsi date and time with the Gregorian date under it, in a table cell.
 pw.Widget cellDate(DateTime t, {bool strike = false}) {
   return pw.Column(
     mainAxisSize: pw.MainAxisSize.min,
     children: [
       cellText(jalaliDate(t), strike: strike),
+      cellText(timeFa(t), size: 7.5, strike: strike),
       cellText(
         gregorianDate(t),
         size: 7,

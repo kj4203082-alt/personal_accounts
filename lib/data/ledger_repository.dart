@@ -37,6 +37,33 @@ class LedgerRepository {
     });
   }
 
+  /// Renames a customer (all their entries follow, since entries point to
+  /// the customer). Throws [StateError] with a readable message when the
+  /// name is empty or another customer in the same section already has it.
+  Future<void> renamePerson(int personId, String rawName) async {
+    final name = normalizeName(rawName);
+    if (name.isEmpty) throw StateError('نام نباید خالی باشد.');
+    if (name.length > 100) throw StateError('نام خیلی طولانی است.');
+    await db.transaction(() async {
+      final person = await (db.select(db.persons)
+            ..where((p) => p.id.equals(personId)))
+          .getSingleOrNull();
+      if (person == null) throw StateError('مشتری پیدا نشد.');
+      if (person.name == name) return;
+      final clash = await (db.select(db.persons)
+            ..where((p) =>
+                p.section.equalsValue(person.section) &
+                p.name.equals(name) &
+                p.id.equals(personId).not()))
+          .getSingleOrNull();
+      if (clash != null) {
+        throw StateError('مشتری دیگری با نام «$name» از قبل وجود دارد.');
+      }
+      await (db.update(db.persons)..where((p) => p.id.equals(personId)))
+          .write(PersonsCompanion(name: Value(name)));
+    });
+  }
+
   Future<LedgerEntry> addEntry({
     required int personId,
     required Section section,
@@ -80,6 +107,13 @@ class LedgerRepository {
           'person not found in this section',
         );
       }
+      // A location given with a new entry becomes the customer's saved
+      // location, so future entries are pre-filled with it.
+      final newLocation = location.trim();
+      if (newLocation.isNotEmpty && newLocation != person.location) {
+        await (db.update(db.persons)..where((p) => p.id.equals(personId)))
+            .write(PersonsCompanion(location: Value(newLocation)));
+      }
       final docNo = await db.nextDocNo(section);
       final id = await db.into(db.ledgerEntries).insert(
             LedgerEntriesCompanion.insert(
@@ -100,7 +134,8 @@ class LedgerRepository {
           .getSingle();
     });
   }
-  /// Updates an existing non-voided entry without changing its document number or date.
+  /// Updates an existing non-voided entry. The document number never
+  /// changes; the date and time change only when [occurredAt] is given.
   Future<void> updateEntry({
     required int entryId,
     required int personId,
@@ -112,6 +147,9 @@ class LedgerRepository {
     String description = '',
     String location = '',
     String referenceNo = '',
+    /// New date and time, only when the user changed it; null keeps the
+    /// original timestamp.
+    DateTime? occurredAt,
   }) async {
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'must be positive');
@@ -150,10 +188,45 @@ class LedgerRepository {
           description: Value(description.trim()),
           location: Value(location.trim()),
           referenceNo: Value(referenceNo.trim()),
+          occurredAt: occurredAt == null
+              ? const Value.absent()
+              : Value(occurredAt),
         ),
       );
     });
-  }  /// Voids an entry. It stays in the database but is not counted.
+  }
+
+  /// Number of entries of [personId] that are not voided.
+  Future<int> activeEntryCount(int personId) async {
+    final count = db.ledgerEntries.id.count();
+    final row = await (db.selectOnly(db.ledgerEntries)
+          ..addColumns([count])
+          ..where(
+            db.ledgerEntries.personId.equals(personId) &
+                db.ledgerEntries.voided.equals(false),
+          ))
+        .getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// Permanently deletes a person with all their details and entries, so
+  /// they no longer appear in lists, the journal or PDF reports. Allowed
+  /// only when every entry of the person is voided (nothing still counts);
+  /// returns false and deletes nothing otherwise.
+  Future<bool> deletePersonIfAllVoided(int personId) {
+    return db.transaction(() async {
+      if (await activeEntryCount(personId) > 0) return false;
+      await (db.delete(db.ledgerEntries)
+            ..where((e) => e.personId.equals(personId)))
+          .go();
+      final deleted = await (db.delete(db.persons)
+            ..where((p) => p.id.equals(personId)))
+          .go();
+      return deleted > 0;
+    });
+  }
+
+  /// Voids an entry. It stays in the database but is not counted.
   Future<void> voidEntry(int entryId, {String? reason}) async {
     await (db.update(db.ledgerEntries)
           ..where((e) => e.id.equals(entryId) & e.voided.equals(false)))
@@ -220,6 +293,42 @@ class LedgerRepository {
   Future<void> updatePhone(int personId, String? phone) async {
     await (db.update(db.persons)..where((p) => p.id.equals(personId))).write(
       PersonsCompanion(phone: Value(phone)),
+    );
+  }
+
+  /// The customer's location for pre-filling new entries: the saved one, or
+  /// (for customers from before locations were saved per customer) the
+  /// location of their most recent active entry that has one. Read-only.
+  Future<String?> savedLocation(int personId) async {
+    final person = await (db.select(db.persons)
+          ..where((p) => p.id.equals(personId)))
+        .getSingleOrNull();
+    if (person == null) return null;
+    final saved = person.location?.trim();
+    if (saved != null && saved.isNotEmpty) return saved;
+    final last = await (db.select(db.ledgerEntries)
+          ..where((e) =>
+              e.personId.equals(personId) &
+              e.voided.equals(false) &
+              e.location.trim().equals('').not())
+          ..orderBy([
+            (e) => OrderingTerm.desc(e.occurredAt),
+            (e) => OrderingTerm.desc(e.id),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    final fromEntry = last?.location.trim();
+    return (fromEntry == null || fromEntry.isEmpty) ? null : fromEntry;
+  }
+
+  /// Saves the customer's location / address in place (the customer has one
+  /// location; a new value replaces the old one). Empty clears it.
+  Future<void> updateLocation(int personId, String? location) async {
+    final value = location?.trim();
+    await (db.update(db.persons)..where((p) => p.id.equals(personId))).write(
+      PersonsCompanion(
+        location: Value(value == null || value.isEmpty ? null : value),
+      ),
     );
   }
 }

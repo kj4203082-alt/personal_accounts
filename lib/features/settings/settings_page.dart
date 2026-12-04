@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,8 +10,10 @@ import '../../core/settings_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/utils/date_format.dart';
+import '../../data/backup_controller.dart';
 import '../../data/backup_service.dart';
-import '../../data/database/db_file.dart';
+import '../../data/sync/sync_status.dart';
+import '../../core/utils/persian_digits.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 
@@ -247,6 +250,52 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// Asks for the app PIN with an explanation. Returns null when cancelled.
+Future<String?> _askPin(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(message),
+            const SizedBox(height: AppSpace.lg),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(
+                labelText: SettingsStrings.appPin,
+                prefixIcon: Icon(Icons.password_rounded),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(SettingsStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text(SettingsStrings.confirm),
+        ),
+      ],
+    ),
+  );
+}
+
 Future<bool> _confirm(
   BuildContext context, {
   required String title,
@@ -284,7 +333,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
   bool _busy = false;
   String? _status;
   String? _email;
-  DateTime? _lastAt;
+  String? _owner;
 
   @override
   void initState() {
@@ -295,12 +344,13 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
   Future<void> _reload() async {
     final controller = ref.read(autoBackupProvider);
     final email = await controller.email();
-    final lastAt = await controller.lastBackupAt();
+    final owner = await controller.ownerEmail();
     if (!mounted) return;
     setState(() {
       _email = email;
-      _lastAt = lastAt;
+      _owner = owner;
     });
+    unawaited(ref.read(autoSyncProvider).refresh());
   }
 
   /// Runs [task] with the progress bar and shows its result or error.
@@ -318,7 +368,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
       status = '${SettingsStrings.error}: $e';
     }
     _finish(status);
-    await _reload();
+    if (mounted) await _reload();
   }
 
   void _finish(String? status) {
@@ -329,12 +379,83 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     });
   }
 
-  Future<void> _signIn() => _run(SettingsStrings.signingIn, () async {
-        final email = await ref.read(autoBackupProvider).signIn();
-        return email == null
-            ? SettingsStrings.signInCanceled
-            : SettingsStrings.backupDone;
-      });
+  void _goHomeAfterRestore() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(SettingsStrings.restoreDone)),
+    );
+    context.go('/');
+  }
+
+  /// Handles what connecting a Gmail led to.
+  Future<String?> _handleSignIn(SignInResult result) async {
+    switch (result.outcome) {
+      case SignInOutcome.canceled:
+        return SettingsStrings.signInCanceled;
+      case SignInOutcome.backedUp:
+        return SettingsStrings.autoBackupOn;
+      case SignInOutcome.restored:
+        _goHomeAfterRestore();
+        return SettingsStrings.restoreDone;
+      case SignInOutcome.needsDecision:
+        if (!mounted) return null;
+        final restore = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text(SettingsStrings.decisionTitle),
+            content: const Text(SettingsStrings.decisionMessage),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text(SettingsStrings.keepLocal),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(SettingsStrings.restoreFromDrive),
+              ),
+            ],
+          ),
+        );
+        final controller = ref.read(autoBackupProvider);
+        if (restore == true) {
+          if (await controller.restoreFromDrive()) {
+            _goHomeAfterRestore();
+            return SettingsStrings.restoreDone;
+          }
+          return SettingsStrings.noBackupFound;
+        }
+        await controller.keepLocal();
+        return SettingsStrings.autoBackupOn;
+    }
+  }
+
+  Future<void> _signIn() async {
+    OwnerMismatchException? mismatch;
+    await _run(SettingsStrings.signingIn, () async {
+      try {
+        return await _handleSignIn(
+          await ref.read(autoBackupProvider).signIn(),
+        );
+      } on OwnerMismatchException catch (e) {
+        mismatch = e;
+        return e.message;
+      }
+    });
+
+    // Another Gmail owns this data: offer a transfer, protected by the PIN.
+    final m = mismatch;
+    if (m == null || !mounted) return;
+    final pin = await _askPin(
+      context,
+      title: SettingsStrings.transferTitle,
+      message: '${m.message}\n\n${SettingsStrings.transferHelp}',
+    );
+    if (pin == null) return;
+    await _run(SettingsStrings.signingIn, () async {
+      return _handleSignIn(await ref.read(autoBackupProvider).transferTo(pin));
+    });
+  }
 
   Future<void> _backupNow() => _run(SettingsStrings.backingUp, () async {
         await ref.read(autoBackupProvider).backupNow();
@@ -360,9 +481,10 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
       _busy = true;
       _status = SettingsStrings.downloading;
     });
+    final controller = ref.read(autoBackupProvider);
     DownloadedBackup? downloaded;
     try {
-      downloaded = await ref.read(backupServiceProvider).download();
+      downloaded = await controller.downloadNewest();
     } on BackupException catch (e) {
       _finish(e.message);
       return;
@@ -376,16 +498,36 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
       return;
     }
 
-    final which = downloaded.isToday
-        ? SettingsStrings.todayCopy
-        : SettingsStrings.yesterdayCopy;
+    // A backup from a Gmail that does not own this data needs the PIN.
+    if (await controller.isForeign(downloaded)) {
+      final owner = await controller.ownerEmail();
+      if (!mounted) return;
+      final pin = await _askPin(
+        context,
+        title: SettingsStrings.foreignBackupTitle,
+        message: SettingsStrings.foreignBackupHelp(
+          downloaded.accountEmail,
+          owner,
+        ),
+      );
+      final pinOk = pin != null &&
+          await ref.read(settingsRepositoryProvider).checkPin(pin);
+      if (!pinOk) {
+        await downloaded.file.delete();
+        _finish(pin == null ? null : SettingsStrings.wrongAppPin);
+        return;
+      }
+    }
+    if (!mounted) return;
+
     final when = downloaded.modifiedTime;
-    final whenText =
-        when == null ? '' : ': ${jalaliDate(when)}  ${timeFa(when)}';
+    final whenText = when == null
+        ? ''
+        : '\n\n${SettingsStrings.copyFrom}: ${jalaliDate(when)}  ${timeFa(when)}';
     final ok = await _confirm(
       context,
       title: SettingsStrings.restore,
-      message: '${SettingsStrings.restoreConfirm}\n\n$which$whenText',
+      message: '${SettingsStrings.restoreConfirm}$whenText',
       action: SettingsStrings.restore,
     );
     if (!ok) {
@@ -394,37 +536,34 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
       return;
     }
 
-    // Close the live database, swap the file, then reopen everything.
-    await ref.read(databaseProvider).close();
-    await replaceDatabaseFile(downloaded.file);
-    await downloaded.file.delete();
-    ref.invalidate(databaseProvider);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text(SettingsStrings.restoreDone)),
-    );
-    context.go('/');
+    try {
+      await controller.applyRestore(downloaded);
+    } catch (e) {
+      _finish('${SettingsStrings.error}: $e');
+      return;
+    }
+    _goHomeAfterRestore();
   }
 
   @override
   Widget build(BuildContext context) {
     final email = _email;
-    final lastAt = _lastAt;
+    final sync = ref.watch(syncStatusProvider);
     return _SectionCard(
       title: SettingsStrings.backupTitle,
       icon: Icons.cloud_sync_rounded,
       children: [
         if (email == null)
-          const Text(SettingsStrings.backupHelp)
+          Text(
+            _owner == null
+                ? SettingsStrings.backupHelp
+                : '${SettingsStrings.backupHelp}\n\n'
+                    '${SettingsStrings.ownerInfo(_owner!)}',
+          )
         else ...[
           Text('${SettingsStrings.account}: $email'),
-          const SizedBox(height: 4),
-          Text(
-            lastAt == null
-                ? SettingsStrings.noBackupYet
-                : '${SettingsStrings.lastBackup}: '
-                    '${jalaliDate(lastAt)}  ${timeFa(lastAt)}',
-          ),
+          const SizedBox(height: AppSpace.md),
+          _SyncStatusBox(status: sync),
         ],
         const SizedBox(height: 16),
         if (email == null) ...[
@@ -461,6 +600,104 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
           Text(_status!),
         ],
       ],
+    );
+  }
+}
+
+/// Live state of the automatic backup.
+class _SyncStatusBox extends StatelessWidget {
+  const _SyncStatusBox({required this.status});
+
+  final SyncStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, icon, color) = switch (status.phase) {
+      SyncPhase.upToDate => (
+          SettingsStrings.syncUpToDate,
+          Icons.cloud_done_rounded,
+          AppColors.credit,
+        ),
+      SyncPhase.pending => (
+          SettingsStrings.syncPending,
+          Icons.cloud_upload_rounded,
+          AppColors.brand,
+        ),
+      SyncPhase.syncing => (
+          SettingsStrings.syncSyncing,
+          Icons.sync_rounded,
+          AppColors.brand,
+        ),
+      SyncPhase.offline => (
+          SettingsStrings.syncOffline,
+          Icons.cloud_off_rounded,
+          AppColors.textSecondary,
+        ),
+      SyncPhase.error => (
+          SettingsStrings.syncError,
+          Icons.error_outline_rounded,
+          AppColors.debt,
+        ),
+      SyncPhase.restoring => (
+          SettingsStrings.downloading,
+          Icons.cloud_download_rounded,
+          AppColors.brand,
+        ),
+      SyncPhase.needsRestore => (
+          SettingsStrings.syncNeedsRestore,
+          Icons.warning_amber_rounded,
+          AppColors.debt,
+        ),
+      SyncPhase.notConnected => (
+          SettingsStrings.syncNotConnected,
+          Icons.cloud_off_rounded,
+          AppColors.textSecondary,
+        ),
+    };
+    final last = status.lastSuccess;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 20),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${SettingsStrings.pendingChanges}: '
+            '${toPersianDigits(status.pending.toString())}',
+          ),
+          Text(
+            last == null
+                ? SettingsStrings.noBackupYet
+                : '${SettingsStrings.lastBackup}: '
+                    '${jalaliDate(last)}  ${timeFa(last)}',
+          ),
+          if (status.message != null && status.message!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                status.message!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

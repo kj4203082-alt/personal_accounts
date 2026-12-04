@@ -17,6 +17,8 @@ import 'pdf_kit.dart';
 /// balance. [periodStart]/[periodEnd] (end exclusive) are only shown.
 Future<Uint8List> buildPersonReport({
   required String personName,
+  /// The customer's saved location (shown in the info box when known).
+  String? personLocation,
   required Section section,
   required List<LedgerEntry> entries,
   required Map<Currency, int> balances,
@@ -168,6 +170,8 @@ Future<Uint8List> buildPersonReport({
         pw.SizedBox(height: 12),
         pdfInfoBox([
           ('نام شخص', personName),
+          if (personLocation != null && personLocation.trim().isNotEmpty)
+            ('مکان', personLocation.trim()),
           if (periodStart != null && periodEnd != null)
             ('دوره', periodText(periodStart, periodEnd)),
           ('تعداد معاملات', toPersianDigits(active.length.toString())),

@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_widgets.dart';
 import 'data/providers.dart';
+import 'data/sync/sync_status.dart';
 import 'features/lock/lock_page.dart';
 
 /// After this long in the background the app asks for the PIN again.
@@ -38,6 +40,8 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = DateTime.now();
+      // Hand pending changes to Android WorkManager.
+      if (!_locked) ref.read(autoSyncProvider).onPaused();
     } else if (state == AppLifecycleState.resumed) {
       final pausedAt = _pausedAt;
       _pausedAt = null;
@@ -46,25 +50,21 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
           DateTime.now().difference(pausedAt) >= relockAfter) {
         setState(() => _locked = true);
       } else if (!_locked) {
-        _autoBackup();
+        ref.read(autoSyncProvider).onResumed();
       }
     }
   }
 
-  void _onUnlocked() {
-    setState(() => _locked = false);
-    _autoBackup();
-  }
-
-  /// Daily backup without any UI; failures are ignored and retried later.
-  Future<void> _autoBackup() async {
-    try {
-      await ref.read(autoBackupProvider).runIfDue();
-    } catch (_) {}
-  }
+  void _onUnlocked() => setState(() => _locked = false);
 
   @override
   Widget build(BuildContext context) {
+    // While unlocked the automatic sync runs; watching it here also
+    // restarts it after the database is reopened (restore).
+    if (!_locked) ref.watch(autoSyncProvider);
+    final restoring =
+        ref.watch(syncStatusProvider).phase == SyncPhase.restoring;
+
     return MaterialApp.router(
       title: 'حساب و کتاب',
       debugShowCheckedModeBanner: false,
@@ -91,7 +91,52 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
                 ),
               ],
             ),
+          // Nothing can be written while old data is being restored.
+          if (restoring && !_locked) const _RestoringBarrier(),
         ],
+      ),
+    );
+  }
+}
+
+/// Full-screen blocking message shown during a restore.
+class _RestoringBarrier extends StatelessWidget {
+  const _RestoringBarrier();
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: AbsorbPointer(
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.55),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.xxl),
+              child: Material(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                child: const Padding(
+                  padding: EdgeInsets.all(AppSpace.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppLogo(size: 56),
+                      SizedBox(height: AppSpace.lg),
+                      CircularProgressIndicator(),
+                      SizedBox(height: AppSpace.lg),
+                      Text(
+                        'در حال بازگرداندن حساب‌ها از گوگل درایف…\n'
+                        'لطفاً صبر کنید و اپلیکیشن را نبندید.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15, height: 1.6),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

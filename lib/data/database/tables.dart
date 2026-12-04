@@ -12,6 +12,10 @@ class Persons extends Table {
 
   TextColumn get phone => text().nullable()();
 
+  /// The customer's location / address (one value, edited in place).
+  /// Added in schema 9; null for customers created before that.
+  TextColumn get location => text().nullable()();
+
   DateTimeColumn get createdAt =>
       dateTime().withDefault(currentDateAndTime)();
 
@@ -137,3 +141,22 @@ class CardEntries extends Table {
 
 
 
+/// Changes not yet backed up to Google Drive (the pending sync queue).
+///
+/// Rows are added by SQL triggers (see AppDatabase) in the same transaction
+/// as every write to the data tables, so no change is lost even if the app
+/// is killed right after saving. Rows are removed once a backup that
+/// includes them has been uploaded.
+@DataClassName('SyncQueueItem')
+class SyncQueue extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Table that changed, e.g. ledger_entries.
+  TextColumn get changedTable => text()();
+
+  /// insert, update or delete.
+  TextColumn get operation => text()();
+
+  DateTimeColumn get createdAt =>
+      dateTime().withDefault(currentDateAndTime)();
+}

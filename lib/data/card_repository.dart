@@ -67,6 +67,9 @@ class CardRepository {
     required int amount,
     String location = '',
     String description = '',
+    /// New date and time, only when the user changed it; null keeps the
+    /// original timestamp.
+    DateTime? occurredAt,
   }) async {
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'must be positive');
@@ -86,6 +89,9 @@ class CardRepository {
             amount: Value(amount),
             location: Value(location.trim()),
             description: Value(description.trim()),
+            occurredAt: occurredAt == null
+                ? const Value.absent()
+                : Value(occurredAt),
           ),
         );
     if (updated == 0) {
@@ -104,6 +110,38 @@ class CardRepository {
         voidReason: Value(reason),
       ),
     );
+  }
+
+  /// Permanently deletes a card-reader entry, but only one that is already
+  /// voided (voided entries are not counted, so totals do not change).
+  /// Returns false and deletes nothing when the entry is not voided.
+  Future<bool> deleteVoidedEntry(int entryId) async {
+    final deleted = await (db.delete(db.cardEntries)
+          ..where((e) => e.id.equals(entryId) & e.voided.equals(true)))
+        .go();
+    return deleted > 0;
+  }
+
+  /// Location of the most recent entry for this exact card number (any
+  /// group), used to pre-fill a new entry for the same card holder. A newer
+  /// entry with a different location therefore "updates" it. Null when the
+  /// card is new or never had a location.
+  Future<String?> lastLocationForCard(String cardNo) async {
+    final card = cardNo.trim();
+    if (card.isEmpty) return null;
+    final last = await (db.select(db.cardEntries)
+          ..where((e) =>
+              e.cardNo.equals(card) &
+              e.voided.equals(false) &
+              e.location.trim().equals('').not())
+          ..orderBy([
+            (e) => OrderingTerm.desc(e.occurredAt),
+            (e) => OrderingTerm.desc(e.id),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    final value = last?.location.trim();
+    return (value == null || value.isEmpty) ? null : value;
   }
 
   /// Entries of one group (or all groups when null), oldest first.

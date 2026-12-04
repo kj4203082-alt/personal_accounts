@@ -7,6 +7,8 @@ import '../../core/strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/money_colors.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/utils/date_format.dart';
+import '../../core/utils/date_time_dialog.dart';
 import '../../core/utils/labels.dart';
 import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
@@ -16,6 +18,15 @@ import '../../data/ledger_repository.dart';
 import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 import 'section_config.dart';
+
+/// What a changed name in edit mode means.
+enum _NameChange {
+  /// Correct the customer's name everywhere (all their entries).
+  rename,
+
+  /// Move only this entry to another (existing or new) customer.
+  move,
+}
 
 class EntryFormPage extends ConsumerStatefulWidget {
   const EntryFormPage({
@@ -45,10 +56,24 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
   late TxType _type = widget.initialType;
   late Currency _currency = widget.config.currencies.first;
   List<String> _names = const [];
+  Map<String, int> _personIds = const {};
+
+  /// The location last filled in automatically from the selected customer
+  /// (null when the field was not auto-filled).
+  String? _autoLocation;
+  int _locationRequest = 0;
   bool _nameLocked = false;
   bool _saving = false;
   bool _loadingEntry = false;
   int? _editingPersonId;
+
+  /// Edit mode: the customer's name when the form was opened.
+  String? _originalName;
+  bool get _isEditing => widget.initialEntryId != null;
+
+  /// Edit mode: the entry's saved timestamp and the (possibly changed) one.
+  DateTime? _originalOccurredAt;
+  DateTime? _occurredAt;
   @override
   void initState() {
     super.initState();
@@ -63,6 +88,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       if (!mounted) return;
       setState(() {
         _names = [for (final s in list) s.person.name];
+        _personIds = {for (final s in list) s.person.name: s.person.id};
       });
       if (widget.initialEntryId != null) {
         final e = await repo.getEntry(widget.initialEntryId!);
@@ -74,8 +100,11 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
         if (!mounted) return;
         setState(() {
           _editingPersonId = e.personId;
+          _originalName = person.name;
           _name.text = person.name;
-          _nameLocked = true;
+          // Editable in edit mode; on save the user chooses between
+          // correcting the customer's name and moving the entry.
+          _nameLocked = false;
           _referenceNo.text = e.referenceNo;
           _location.text = e.location;
           _amount.text = formatAmountAscii(e.amount, e.currency);
@@ -85,6 +114,8 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
               : '';
           _type = e.type;
           _currency = e.currency;
+          _originalOccurredAt = e.occurredAt;
+          _occurredAt = e.occurredAt;
         });
       } else if (widget.initialPersonId != null) {
         for (final s in list) {
@@ -94,6 +125,7 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
             break;
           }
         }
+        await _fillCustomerLocation();
       }
     } catch (e) {
       if (!mounted) return;
@@ -115,6 +147,70 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
     super.dispose();
   }
 
+  /// New entry: fills «مکان» with the selected customer's saved location
+  /// (the customer opened from the profile, or an exact existing name).
+  /// Never overwrites a location the user typed; a different / unknown
+  /// customer replaces or clears only an auto-filled value.
+  Future<void> _fillCustomerLocation() async {
+    if (_isEditing) return;
+    final name = normalizeName(_name.text);
+    final id = _nameLocked ? widget.initialPersonId : _personIds[name];
+    final request = ++_locationRequest;
+    final location = id == null
+        ? null
+        : await ref.read(ledgerRepositoryProvider).savedLocation(id);
+    // Ignore stale answers (the name changed while loading).
+    if (!mounted || request != _locationRequest) return;
+    final current = _location.text.trim();
+    if (current.isNotEmpty && current != (_autoLocation ?? '')) return;
+    setState(() {
+      _location.text = location ?? '';
+      _autoLocation = location;
+    });
+  }
+
+  /// Asks what a changed name means. Correcting the name is offered only
+  /// when no other customer already has the new name (so two customers are
+  /// never merged by accident).
+  Future<_NameChange?> _askNameChange(
+    String newName, {
+    required bool exists,
+  }) {
+    final old = _originalName ?? '';
+    return showDialog<_NameChange>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('نام شخص تغییر کرد'),
+        content: Text(
+          exists
+              ? 'مشتری «$newName» از قبل وجود دارد. '
+                  'آیا این معامله به حساب «$newName» منتقل شود؟'
+              : 'می‌خواهید نام «$old» را در همهٔ معاملاتش به «$newName» '
+                  'اصلاح کنید، یا فقط همین معامله به شخص جدید «$newName» '
+                  'منتقل شود؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('انصراف'),
+          ),
+          if (!exists)
+            FilledButton.tonal(
+              onPressed: () => Navigator.pop(dialogContext, _NameChange.move),
+              child: const Text('انتقال همین معامله'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              exists ? _NameChange.move : _NameChange.rename,
+            ),
+            child: Text(exists ? 'انتقال معامله' : 'اصلاح نام مشتری'),
+          ),
+        ],
+      ),
+    );
+  }
+
   int? _parseCommission(String text) {
     if (text.trim().isEmpty) return 0;
     return parseAmount(text, _currency);
@@ -129,11 +225,25 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
         ? _parseCommission(_commission.text)
         : 0;
     if (commission == null) return;
+    // Edit mode with a changed name: correct the name or move the entry?
+    var editPersonId = _editingPersonId;
+    _NameChange? nameChange;
+    final typedName = normalizeName(_name.text);
+    if (_isEditing && typedName != _originalName) {
+      final exists = _names.contains(typedName);
+      nameChange = await _askNameChange(typedName, exists: exists);
+      if (nameChange == null || !mounted) return;
+    }
     setState(() => _saving = true);
     try {
       final repo = ref.read(ledgerRepositoryProvider);
+      if (nameChange == _NameChange.rename) {
+        await repo.renamePerson(_editingPersonId!, typedName);
+      } else if (nameChange == _NameChange.move) {
+        editPersonId = await repo.getOrCreatePerson(cfg.section, typedName);
+      }
       final personId =
-          _editingPersonId ??
+          editPersonId ??
           (_nameLocked
               ? widget.initialPersonId!
               : await repo.getOrCreatePerson(
@@ -153,6 +263,8 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
           referenceNo: _referenceNo.text.trim(),
           commission: commission,
           description: _description.text,
+          // Only when the user changed it; otherwise the original stays.
+          occurredAt: _occurredAt != _originalOccurredAt ? _occurredAt : null,
         );
         if (!mounted) return;
         context.pop();
@@ -216,6 +328,31 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
+  }
+
+  /// Tappable date/time of the entry (edit mode); opens the Shamsi
+  /// date + time dialog.
+  Widget _dateTimeField(DateTime at) {
+    final changed = at != _originalOccurredAt;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () async {
+        final picked = await showJalaliDateTimeDialog(context, initial: at);
+        if (picked != null && mounted) setState(() => _occurredAt = picked);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'تاریخ و ساعت',
+          helperText: changed ? 'تاریخ و ساعت تغییر کرد (با ذخیره ثبت می‌شود)' : null,
+          prefixIcon: const Icon(Icons.schedule_rounded),
+          suffixIcon: const Icon(Icons.edit_calendar_rounded),
+        ),
+        child: Text(
+          '${jalaliDate(at)}   ${timeFa(at)}   (${gregorianDate(at)})',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
   }
 
   @override
@@ -304,6 +441,12 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
                       ),
                     ],
                   ),
+                  if (_occurredAt != null)
+                    FormSection(
+                      title: 'تاریخ و ساعت معامله',
+                      icon: Icons.event_rounded,
+                      children: [_dateTimeField(_occurredAt!)],
+                    ),
                   FormSection(
                     title: 'شخص',
                     icon: Icons.person_rounded,
@@ -316,7 +459,10 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
                           labelText: Strings.personName,
                           prefixIcon: Icon(Icons.badge_outlined),
                         ),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          setState(() {});
+                          _fillCustomerLocation();
+                        },
                         validator: (v) => normalizeName(v ?? '').isEmpty
                             ? Strings.enterName
                             : null,
@@ -333,11 +479,14 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
                                   size: 18,
                                 ),
                                 label: Text(n),
-                                onPressed: () => setState(() => _name.text = n),
+                                onPressed: () {
+                                  setState(() => _name.text = n);
+                                  _fillCustomerLocation();
+                                },
                               ),
                           ],
                         ),
-                      if (!_nameLocked)
+                      if (!_nameLocked && !_isEditing)
                         TextFormField(
                           controller: _phone,
                           keyboardType: TextInputType.phone,
@@ -350,9 +499,14 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
                       TextFormField(
                         controller: _location,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
                           labelText: 'مکان',
-                          prefixIcon: Icon(Icons.place_outlined),
+                          prefixIcon: const Icon(Icons.place_outlined),
+                          helperText: _autoLocation != null &&
+                                  _location.text.trim() == _autoLocation
+                              ? 'مکان ذخیره‌شدهٔ این مشتری'
+                              : null,
                         ),
                       ),
                     ],

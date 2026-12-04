@@ -52,6 +52,17 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _locationMeta = const VerificationMeta(
+    'location',
+  );
+  @override
+  late final GeneratedColumn<String> location = GeneratedColumn<String>(
+    'location',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -65,7 +76,14 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, section, name, phone, createdAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    section,
+    name,
+    phone,
+    location,
+    createdAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -93,6 +111,12 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
       context.handle(
         _phoneMeta,
         phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    }
+    if (data.containsKey('location')) {
+      context.handle(
+        _locationMeta,
+        location.isAcceptableOrUnknown(data['location']!, _locationMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -132,6 +156,10 @@ class $PersonsTable extends Persons with TableInfo<$PersonsTable, Person> {
         DriftSqlType.string,
         data['${effectivePrefix}phone'],
       ),
+      location: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -153,12 +181,17 @@ class Person extends DataClass implements Insertable<Person> {
   final Section section;
   final String name;
   final String? phone;
+
+  /// The customer's location / address (one value, edited in place).
+  /// Added in schema 9; null for customers created before that.
+  final String? location;
   final DateTime createdAt;
   const Person({
     required this.id,
     required this.section,
     required this.name,
     this.phone,
+    this.location,
     required this.createdAt,
   });
   @override
@@ -174,6 +207,9 @@ class Person extends DataClass implements Insertable<Person> {
     if (!nullToAbsent || phone != null) {
       map['phone'] = Variable<String>(phone);
     }
+    if (!nullToAbsent || location != null) {
+      map['location'] = Variable<String>(location);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -186,6 +222,9 @@ class Person extends DataClass implements Insertable<Person> {
       phone: phone == null && nullToAbsent
           ? const Value.absent()
           : Value(phone),
+      location: location == null && nullToAbsent
+          ? const Value.absent()
+          : Value(location),
       createdAt: Value(createdAt),
     );
   }
@@ -202,6 +241,7 @@ class Person extends DataClass implements Insertable<Person> {
       ),
       name: serializer.fromJson<String>(json['name']),
       phone: serializer.fromJson<String?>(json['phone']),
+      location: serializer.fromJson<String?>(json['location']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -215,6 +255,7 @@ class Person extends DataClass implements Insertable<Person> {
       ),
       'name': serializer.toJson<String>(name),
       'phone': serializer.toJson<String?>(phone),
+      'location': serializer.toJson<String?>(location),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -224,12 +265,14 @@ class Person extends DataClass implements Insertable<Person> {
     Section? section,
     String? name,
     Value<String?> phone = const Value.absent(),
+    Value<String?> location = const Value.absent(),
     DateTime? createdAt,
   }) => Person(
     id: id ?? this.id,
     section: section ?? this.section,
     name: name ?? this.name,
     phone: phone.present ? phone.value : this.phone,
+    location: location.present ? location.value : this.location,
     createdAt: createdAt ?? this.createdAt,
   );
   Person copyWithCompanion(PersonsCompanion data) {
@@ -238,6 +281,7 @@ class Person extends DataClass implements Insertable<Person> {
       section: data.section.present ? data.section.value : this.section,
       name: data.name.present ? data.name.value : this.name,
       phone: data.phone.present ? data.phone.value : this.phone,
+      location: data.location.present ? data.location.value : this.location,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -249,13 +293,15 @@ class Person extends DataClass implements Insertable<Person> {
           ..write('section: $section, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
+          ..write('location: $location, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, section, name, phone, createdAt);
+  int get hashCode =>
+      Object.hash(id, section, name, phone, location, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -264,6 +310,7 @@ class Person extends DataClass implements Insertable<Person> {
           other.section == this.section &&
           other.name == this.name &&
           other.phone == this.phone &&
+          other.location == this.location &&
           other.createdAt == this.createdAt);
 }
 
@@ -272,12 +319,14 @@ class PersonsCompanion extends UpdateCompanion<Person> {
   final Value<Section> section;
   final Value<String> name;
   final Value<String?> phone;
+  final Value<String?> location;
   final Value<DateTime> createdAt;
   const PersonsCompanion({
     this.id = const Value.absent(),
     this.section = const Value.absent(),
     this.name = const Value.absent(),
     this.phone = const Value.absent(),
+    this.location = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   PersonsCompanion.insert({
@@ -285,6 +334,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     required Section section,
     required String name,
     this.phone = const Value.absent(),
+    this.location = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : section = Value(section),
        name = Value(name);
@@ -293,6 +343,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Expression<String>? section,
     Expression<String>? name,
     Expression<String>? phone,
+    Expression<String>? location,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -300,6 +351,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       if (section != null) 'section': section,
       if (name != null) 'name': name,
       if (phone != null) 'phone': phone,
+      if (location != null) 'location': location,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -309,6 +361,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     Value<Section>? section,
     Value<String>? name,
     Value<String?>? phone,
+    Value<String?>? location,
     Value<DateTime>? createdAt,
   }) {
     return PersonsCompanion(
@@ -316,6 +369,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
       section: section ?? this.section,
       name: name ?? this.name,
       phone: phone ?? this.phone,
+      location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -337,6 +391,9 @@ class PersonsCompanion extends UpdateCompanion<Person> {
     if (phone.present) {
       map['phone'] = Variable<String>(phone.value);
     }
+    if (location.present) {
+      map['location'] = Variable<String>(location.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -350,6 +407,7 @@ class PersonsCompanion extends UpdateCompanion<Person> {
           ..write('section: $section, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
+          ..write('location: $location, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -2270,6 +2328,318 @@ class CardEntriesCompanion extends UpdateCompanion<CardEntry> {
   }
 }
 
+class $SyncQueueTable extends SyncQueue
+    with TableInfo<$SyncQueueTable, SyncQueueItem> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncQueueTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _changedTableMeta = const VerificationMeta(
+    'changedTable',
+  );
+  @override
+  late final GeneratedColumn<String> changedTable = GeneratedColumn<String>(
+    'changed_table',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _operationMeta = const VerificationMeta(
+    'operation',
+  );
+  @override
+  late final GeneratedColumn<String> operation = GeneratedColumn<String>(
+    'operation',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    changedTable,
+    operation,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_queue';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncQueueItem> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('changed_table')) {
+      context.handle(
+        _changedTableMeta,
+        changedTable.isAcceptableOrUnknown(
+          data['changed_table']!,
+          _changedTableMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_changedTableMeta);
+    }
+    if (data.containsKey('operation')) {
+      context.handle(
+        _operationMeta,
+        operation.isAcceptableOrUnknown(data['operation']!, _operationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_operationMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SyncQueueItem map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncQueueItem(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      changedTable: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}changed_table'],
+      )!,
+      operation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncQueueTable createAlias(String alias) {
+    return $SyncQueueTable(attachedDatabase, alias);
+  }
+}
+
+class SyncQueueItem extends DataClass implements Insertable<SyncQueueItem> {
+  final int id;
+
+  /// Table that changed, e.g. ledger_entries.
+  final String changedTable;
+
+  /// insert, update or delete.
+  final String operation;
+  final DateTime createdAt;
+  const SyncQueueItem({
+    required this.id,
+    required this.changedTable,
+    required this.operation,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['changed_table'] = Variable<String>(changedTable);
+    map['operation'] = Variable<String>(operation);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  SyncQueueCompanion toCompanion(bool nullToAbsent) {
+    return SyncQueueCompanion(
+      id: Value(id),
+      changedTable: Value(changedTable),
+      operation: Value(operation),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory SyncQueueItem.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncQueueItem(
+      id: serializer.fromJson<int>(json['id']),
+      changedTable: serializer.fromJson<String>(json['changedTable']),
+      operation: serializer.fromJson<String>(json['operation']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'changedTable': serializer.toJson<String>(changedTable),
+      'operation': serializer.toJson<String>(operation),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  SyncQueueItem copyWith({
+    int? id,
+    String? changedTable,
+    String? operation,
+    DateTime? createdAt,
+  }) => SyncQueueItem(
+    id: id ?? this.id,
+    changedTable: changedTable ?? this.changedTable,
+    operation: operation ?? this.operation,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  SyncQueueItem copyWithCompanion(SyncQueueCompanion data) {
+    return SyncQueueItem(
+      id: data.id.present ? data.id.value : this.id,
+      changedTable: data.changedTable.present
+          ? data.changedTable.value
+          : this.changedTable,
+      operation: data.operation.present ? data.operation.value : this.operation,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncQueueItem(')
+          ..write('id: $id, ')
+          ..write('changedTable: $changedTable, ')
+          ..write('operation: $operation, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, changedTable, operation, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncQueueItem &&
+          other.id == this.id &&
+          other.changedTable == this.changedTable &&
+          other.operation == this.operation &&
+          other.createdAt == this.createdAt);
+}
+
+class SyncQueueCompanion extends UpdateCompanion<SyncQueueItem> {
+  final Value<int> id;
+  final Value<String> changedTable;
+  final Value<String> operation;
+  final Value<DateTime> createdAt;
+  const SyncQueueCompanion({
+    this.id = const Value.absent(),
+    this.changedTable = const Value.absent(),
+    this.operation = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  SyncQueueCompanion.insert({
+    this.id = const Value.absent(),
+    required String changedTable,
+    required String operation,
+    this.createdAt = const Value.absent(),
+  }) : changedTable = Value(changedTable),
+       operation = Value(operation);
+  static Insertable<SyncQueueItem> custom({
+    Expression<int>? id,
+    Expression<String>? changedTable,
+    Expression<String>? operation,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (changedTable != null) 'changed_table': changedTable,
+      if (operation != null) 'operation': operation,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  SyncQueueCompanion copyWith({
+    Value<int>? id,
+    Value<String>? changedTable,
+    Value<String>? operation,
+    Value<DateTime>? createdAt,
+  }) {
+    return SyncQueueCompanion(
+      id: id ?? this.id,
+      changedTable: changedTable ?? this.changedTable,
+      operation: operation ?? this.operation,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (changedTable.present) {
+      map['changed_table'] = Variable<String>(changedTable.value);
+    }
+    if (operation.present) {
+      map['operation'] = Variable<String>(operation.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncQueueCompanion(')
+          ..write('id: $id, ')
+          ..write('changedTable: $changedTable, ')
+          ..write('operation: $operation, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2277,6 +2647,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LedgerEntriesTable ledgerEntries = $LedgerEntriesTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final $CardEntriesTable cardEntries = $CardEntriesTable(this);
+  late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
   late final Index entriesPersonIdx = Index(
     'entries_person_idx',
     'CREATE INDEX entries_person_idx ON ledger_entries (person_id)',
@@ -2298,6 +2669,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ledgerEntries,
     appSettings,
     cardEntries,
+    syncQueue,
     entriesPersonIdx,
     entriesDateIdx,
     cardEntriesDateIdx,
@@ -2309,6 +2681,7 @@ typedef $$PersonsTableCreateCompanionBuilder = PersonsCompanion Function({
   required Section section,
   required String name,
   Value<String?> phone,
+  Value<String?> location,
   Value<DateTime> createdAt,
 });
 typedef $$PersonsTableUpdateCompanionBuilder = PersonsCompanion Function({
@@ -2316,6 +2689,7 @@ typedef $$PersonsTableUpdateCompanionBuilder = PersonsCompanion Function({
   Value<Section> section,
   Value<String> name,
   Value<String?> phone,
+  Value<String?> location,
   Value<DateTime> createdAt,
 });
 
@@ -2369,6 +2743,11 @@ class $$PersonsTableFilterComposer
 
   ColumnFilters<String> get phone => $composableBuilder(
     column: $table.phone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get location => $composableBuilder(
+    column: $table.location,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2432,6 +2811,11 @@ class $$PersonsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get location => $composableBuilder(
+    column: $table.location,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2458,6 +2842,9 @@ class $$PersonsTableAnnotationComposer
 
   GeneratedColumn<String> get phone =>
       $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<String> get location =>
+      $composableBuilder(column: $table.location, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2520,12 +2907,14 @@ class $$PersonsTableTableManager
                 Value<Section> section = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
+                Value<String?> location = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion(
                 id: id,
                 section: section,
                 name: name,
                 phone: phone,
+                location: location,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -2534,12 +2923,14 @@ class $$PersonsTableTableManager
                 required Section section,
                 required String name,
                 Value<String?> phone = const Value.absent(),
+                Value<String?> location = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PersonsCompanion.insert(
                 id: id,
                 section: section,
                 name: name,
                 phone: phone,
+                location: location,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -3663,6 +4054,190 @@ typedef $$CardEntriesTableProcessedTableManager =
       CardEntry,
       PrefetchHooks Function()
     >;
+typedef $$SyncQueueTableCreateCompanionBuilder = SyncQueueCompanion Function({
+  Value<int> id,
+  required String changedTable,
+  required String operation,
+  Value<DateTime> createdAt,
+});
+typedef $$SyncQueueTableUpdateCompanionBuilder = SyncQueueCompanion Function({
+  Value<int> id,
+  Value<String> changedTable,
+  Value<String> operation,
+  Value<DateTime> createdAt,
+});
+
+class $$SyncQueueTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncQueueTable> {
+  $$SyncQueueTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get changedTable => $composableBuilder(
+    column: $table.changedTable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncQueueTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncQueueTable> {
+  $$SyncQueueTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get changedTable => $composableBuilder(
+    column: $table.changedTable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncQueueTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncQueueTable> {
+  $$SyncQueueTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get changedTable => $composableBuilder(
+    column: $table.changedTable,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get operation =>
+      $composableBuilder(column: $table.operation, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$SyncQueueTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncQueueTable,
+          SyncQueueItem,
+          $$SyncQueueTableFilterComposer,
+          $$SyncQueueTableOrderingComposer,
+          $$SyncQueueTableAnnotationComposer,
+          $$SyncQueueTableCreateCompanionBuilder,
+          $$SyncQueueTableUpdateCompanionBuilder,
+          (
+            SyncQueueItem,
+            BaseReferences<_$AppDatabase, $SyncQueueTable, SyncQueueItem>,
+          ),
+          SyncQueueItem,
+          PrefetchHooks Function()
+        > {
+  $$SyncQueueTableTableManager(_$AppDatabase db, $SyncQueueTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncQueueTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncQueueTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncQueueTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> changedTable = const Value.absent(),
+                Value<String> operation = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => SyncQueueCompanion(
+                id: id,
+                changedTable: changedTable,
+                operation: operation,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String changedTable,
+                required String operation,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => SyncQueueCompanion.insert(
+                id: id,
+                changedTable: changedTable,
+                operation: operation,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncQueueTable, SyncQueueItem>(table),
+                  BaseReferences<_$AppDatabase, $SyncQueueTable, SyncQueueItem>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncQueueTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncQueueTable,
+      SyncQueueItem,
+      $$SyncQueueTableFilterComposer,
+      $$SyncQueueTableOrderingComposer,
+      $$SyncQueueTableAnnotationComposer,
+      $$SyncQueueTableCreateCompanionBuilder,
+      $$SyncQueueTableUpdateCompanionBuilder,
+      (
+        SyncQueueItem,
+        BaseReferences<_$AppDatabase, $SyncQueueTable, SyncQueueItem>,
+      ),
+      SyncQueueItem,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3675,4 +4250,6 @@ class $AppDatabaseManager {
       $$AppSettingsTableTableManager(_db, _db.appSettings);
   $$CardEntriesTableTableManager get cardEntries =>
       $$CardEntriesTableTableManager(_db, _db.cardEntries);
+  $$SyncQueueTableTableManager get syncQueue =>
+      $$SyncQueueTableTableManager(_db, _db.syncQueue);
 }

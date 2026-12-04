@@ -41,8 +41,12 @@ Future<Uint8List> _buildReport(
     ),
   );
   final profile = await ref.read(profileRepositoryProvider).getProfile(section);
+  final location = await ref
+      .read(ledgerRepositoryProvider)
+      .savedLocation(summary.person.id);
   return buildPersonReport(
     personName: summary.person.name,
+    personLocation: location,
     section: section,
     entries: filtered,
     balances: balances,

@@ -16,6 +16,89 @@ import '../../data/models/enums.dart';
 import '../../data/providers.dart';
 import '../reports/card_report.dart';
 
+/// Asks for confirmation (and an optional reason) and voids a card entry.
+Future<void> _confirmVoidCard(
+  BuildContext context,
+  WidgetRef ref,
+  int entryId,
+) async {
+  final reasonController = TextEditingController();
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('باطل کردن این ثبت؟'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('این ثبت از مجموع کم می‌شود ولی برای همیشه پاک نمی‌شود.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: reasonController,
+            decoration: const InputDecoration(labelText: 'دلیل (اختیاری)'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('انصراف'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.debt),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('باطل کن'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  final reason = reasonController.text.trim();
+  await ref
+      .read(cardRepositoryProvider)
+      .voidEntry(entryId, reason: reason.isEmpty ? null : reason);
+}
+
+/// Asks for confirmation and permanently deletes a voided card entry.
+Future<void> _confirmDeleteCard(
+  BuildContext context,
+  WidgetRef ref,
+  int entryId,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('حذف کامل این ثبت؟'),
+      content: const Text(
+        'این ثبت باطل‌شده با همهٔ مشخصاتش برای همیشه پاک می‌شود '
+        'و دیگر در لیست و گزارش PDF دیده نمی‌شود. این کار برگشت ندارد.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('انصراف'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.debt),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('حذف کن'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  var deleted = false;
+  try {
+    deleted = await ref.read(cardRepositoryProvider).deleteVoidedEntry(entryId);
+  } catch (_) {
+    deleted = false;
+  }
+  messenger.showSnackBar(
+    SnackBar(content: Text(deleted ? 'ثبت حذف شد.' : 'حذف انجام نشد.')),
+  );
+}
+
 class CardListPage extends ConsumerWidget {
   const CardListPage({super.key, this.groupId = 1});
   final int groupId;
@@ -192,7 +275,7 @@ class CardListPage extends ConsumerWidget {
                             ),
                             DataCell(
                               Text(
-                                '${jalaliDate(e.occurredAt)}\n${gregorianDate(e.occurredAt)}',
+                                '${jalaliDate(e.occurredAt)}  ${timeFa(e.occurredAt)}\n${gregorianDate(e.occurredAt)}',
                                 style: theme.textTheme.bodySmall,
                               ),
                             ),
@@ -221,17 +304,46 @@ class CardListPage extends ConsumerWidget {
                             ),
                             DataCell(
                               e.voided
-                                  ? const SizedBox.shrink()
-                                  : IconButton.filledTonal(
-                                      tooltip: 'ویرایش ثبت',
+                                  // A voided entry can only be deleted.
+                                  ? IconButton.filledTonal(
+                                      tooltip: 'حذف ثبت',
+                                      color: AppColors.debt,
                                       icon: const Icon(
-                                        Icons.edit_rounded,
+                                        Icons.delete_outline_rounded,
                                         size: 18,
                                       ),
-                                      onPressed: () => context.push(
-                                        '/cardreader/entry',
-                                        extra: e,
-                                      ),
+                                      onPressed: () =>
+                                          _confirmDeleteCard(context, ref, e.id),
+                                    )
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton.filledTonal(
+                                          tooltip: 'ویرایش ثبت',
+                                          icon: const Icon(
+                                            Icons.edit_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: () => context.push(
+                                            '/cardreader/entry',
+                                            extra: e,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpace.xs),
+                                        IconButton.filledTonal(
+                                          tooltip: 'باطل کردن ثبت',
+                                          color: AppColors.debt,
+                                          icon: const Icon(
+                                            Icons.block_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: () => _confirmVoidCard(
+                                            context,
+                                            ref,
+                                            e.id,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                             ),
                           ],

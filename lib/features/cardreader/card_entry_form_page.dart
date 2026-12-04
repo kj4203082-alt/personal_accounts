@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/card_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/utils/date_format.dart';
+import '../../core/utils/date_time_dialog.dart';
 import '../../core/utils/labels.dart';
 import '../../core/utils/money_format.dart';
 import '../../core/utils/persian_digits.dart';
@@ -32,6 +34,27 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
   final _description = TextEditingController();
   bool _saving = false;
 
+  /// The location last filled in automatically for the typed card number.
+  String? _autoLocation;
+  int _locationRequest = 0;
+
+  /// New entry: fills «مکان و آدرس» with the latest location used for this
+  /// exact card number. Never overwrites a location the user typed.
+  Future<void> _fillCardLocation() async {
+    if (widget.initialEntry != null) return;
+    final request = ++_locationRequest;
+    final location = await ref
+        .read(cardRepositoryProvider)
+        .lastLocationForCard(_cardNo.text);
+    if (!mounted || request != _locationRequest) return;
+    final current = _location.text.trim();
+    if (current.isNotEmpty && current != (_autoLocation ?? '')) return;
+    setState(() {
+      _location.text = location ?? '';
+      _autoLocation = location;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -43,7 +66,37 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
       _amount.text = entry.amount.toString();
       _location.text = entry.location;
       _description.text = entry.description;
+      _occurredAt = entry.occurredAt;
     }
+  }
+
+  /// Edit mode: the (possibly changed) date and time of the entry.
+  DateTime? _occurredAt;
+
+  /// Tappable date/time of the entry (edit mode); opens the Shamsi
+  /// date + time dialog.
+  Widget _dateTimeField(DateTime at) {
+    final changed = at != widget.initialEntry?.occurredAt;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () async {
+        final picked = await showJalaliDateTimeDialog(context, initial: at);
+        if (picked != null && mounted) setState(() => _occurredAt = picked);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'تاریخ و ساعت',
+          helperText:
+              changed ? 'تاریخ و ساعت تغییر کرد (با ذخیره ثبت می‌شود)' : null,
+          prefixIcon: const Icon(Icons.schedule_rounded),
+          suffixIcon: const Icon(Icons.edit_calendar_rounded),
+        ),
+        child: Text(
+          '${jalaliDate(at)}   ${timeFa(at)}   (${gregorianDate(at)})',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
   }
 
   @override
@@ -87,6 +140,9 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
           amount: amount,
           location: _location.text,
           description: _description.text,
+          // Only when the user changed it; otherwise the original stays.
+          occurredAt:
+              _occurredAt != existing.occurredAt ? _occurredAt : null,
         );
         docNo = existing.docNo;
       }
@@ -140,12 +196,19 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
             AppSpace.xl,
           ),
           children: [
+            if (_occurredAt != null)
+              FormSection(
+                title: 'تاریخ و ساعت ثبت',
+                icon: Icons.event_rounded,
+                children: [_dateTimeField(_occurredAt!)],
+              ),
             FormSection(
               title: 'کارت و دارنده',
               icon: Icons.credit_card_rounded,
               children: [
                 TextFormField(
                   controller: _cardNo,
+                  onChanged: (_) => _fillCardLocation(),
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: CardStrings.cardNo,
@@ -202,10 +265,15 @@ class _CardEntryFormPageState extends ConsumerState<CardEntryFormPage> {
                   controller: _location,
                   minLines: 1,
                   maxLines: 2,
-                  decoration: const InputDecoration(
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
                     labelText: 'مکان و آدرس',
                     hintText: 'مکان یا آدرس مربوط به این تراکنش',
-                    prefixIcon: Icon(Icons.place_outlined),
+                    prefixIcon: const Icon(Icons.place_outlined),
+                    helperText: _autoLocation != null &&
+                            _location.text.trim() == _autoLocation
+                        ? 'آخرین مکان ثبت‌شده برای این کارت'
+                        : null,
                   ),
                 ),
                 TextFormField(
